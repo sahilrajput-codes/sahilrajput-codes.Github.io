@@ -1,0 +1,2112 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0"><channel><title><![CDATA[Sahil's Terminal]]></title><description><![CDATA[Deep dives into backend development, APIs, databases, and scalable systems]]></description><link>https://sahilrajput.hashnode.dev</link><generator>RSS for Node</generator><lastBuildDate>Mon, 14 Dec 2026 19:14:53 GMT</lastBuildDate><atom:link href="https://sahilrajput.hashnode.dev/rss.xml" rel="self" type="application/rss+xml"/><language><![CDATA[en]]></language><ttl>60</ttl><item><title><![CDATA[Spring Security Explained : A Complete Guide for Java Developers]]></title><description><![CDATA[Step-by-step Spring Security tutorial for Java devs. Covers SecurityFilterChain, BCrypt, roles, and database-based authentication.]]></description><link>https://sahilrajput.hashnode.dev/spring-security-explained-a-complete-guide-for-java-developers</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/spring-security-explained-a-complete-guide-for-java-developers</guid><category><![CDATA[Java]]></category><category><![CDATA[Springboot]]></category><category><![CDATA[Spring]]></category><category><![CDATA[springsecurity]]></category><category><![CDATA[Security]]></category><category><![CDATA[spring security]]></category><category><![CDATA[Java Programming]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Thu, 28 May 2026 11:44:13 GMT</pubDate><enclosure url="https://cdn.hashnode.com/uploads/covers/5fc9d58fdf0f3764e3df0294/21732b42-a907-4fdc-88e1-4232617fc68f.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<h2><strong>What is Spring Security?</strong></h2>
+<p>Spring Security is a highly customizable and powerful authentication and access-control framework for Java applications. It is standard for securing Spring-based applications and handles both <strong>authentication</strong> and <strong>authorization</strong>.</p>
+<p>Spring Security provides protection against multiple common attacks like CSRF, clickjacking, and more.</p>
+<p>Spring Security supports both annotation-based and Java-based configuration for customizing security rules.</p>
+<h2><strong>Authentication and Authorization</strong></h2>
+<ul>
+<li><p><strong>Authentication:</strong> Verifies the identity of users (e.g., login with username and password).</p>
+</li>
+<li><p><strong>Authorization:</strong> Determines whether a user has permission to perform a specific action (e.g., access a page or API).</p>
+</li>
+</ul>
+<h2><strong>Password Management</strong></h2>
+<ul>
+<li><p>Supports modern password encoding mechanisms such as bcrypt.</p>
+</li>
+<li><p>Provides built-in utilities for hashing and verifying passwords.</p>
+</li>
+</ul>
+<h2><strong>How Spring Security Works</strong></h2>
+<p>Spring Security uses chain of filters that intercepts every HTTP request.</p>
+<img src="https://cdn.hashnode.com/uploads/covers/5fc9d58fdf0f3764e3df0294/733fd9ac-0b9d-41be-8c6d-af704c5f49d6.png" alt="" style="display:block;margin:0 auto" />
+
+<p>SecurityFilterChain is the main which decides which requests require authentication, what type of login to use, and how sessions are handled.</p>
+<h2><strong>Add Spring Security Dependency</strong></h2>
+<p>To get started, add the Spring Security starter to your <code>pom.xml</code></p>
+<pre><code class="language-xml">&lt;!-- Spring Security --&gt;
+&lt;dependency&gt;
+    &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+    &lt;artifactId&gt;spring-boot-starter-security&lt;/artifactId&gt;
+&lt;/dependency&gt;
+</code></pre>
+<p><strong>Note</strong>: After adding Spring Security, all endpoints are secured by default, and a random password is printed in the console at startup. The username is <code>user</code></p>
+<h2><strong>Basic HTTP Authentication</strong></h2>
+<p>Let's create a basic security configuration.</p>
+<p>In Spring Boot 3.x, we use the new component-based approach instead of extending WebSecurityConfigurerAdapter.</p>
+<pre><code class="language-java">
+
+@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+  @Bean
+  public SecurityFilterChain securityFilterChain(HttpSecurity http)
+  throws Exception {
+
+    http
+      .csrf(csrf -&gt; csrf.disable())
+      .authorizeHttpRequests(auth -&gt; auth
+        .requestMatchers("/api/public/**").permitAll()
+        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+        .requestMatchers("/api/user/**").hasRole("USER")
+        .anyRequest().authenticated()
+      )
+      .httpBasic(Customizer.withDefaults());
+
+    return http.build();
+  }
+}
+</code></pre>
+<p>For REST APIs, always disable CSRF protection, while for web applications, you should keep CSRF protection enabled.</p>
+<h2><strong>Custom UserDetailsService</strong></h2>
+<p>Instead of using the default in-memory user, we load users from a database by implementing UserDetailsService.</p>
+<h4><strong>User Entity</strong></h4>
+<pre><code class="language-java">@Entity
+@Table(name = "users")
+public class User {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(unique = true)
+    private String username;
+
+    private String password;
+
+    private String role; // e.g. ADMIN, USER
+
+    // getters and setters...
+}
+</code></pre>
+<h4><strong>Custom UserDetailsService Implementation</strong></h4>
+<pre><code class="language-java">@Service
+public class CustomUserDetailsService
+        implements UserDetailsService {
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Override
+    public UserDetails loadUserByUsername(String username)
+            throws UsernameNotFoundException {
+
+        User user = userRepository.findByUsername(username)
+            .orElseThrow(() -&gt; new UsernameNotFoundException(
+                "User not found: " + username));
+
+        return org.springframework.security.core.userdetails.User
+            .withUsername(user.getUsername())
+            .password(user.getPassword())
+            .roles(user.getRole())
+            .build();
+    }
+}
+</code></pre>
+<h2><strong>Password Encoding with BCrypt</strong></h2>
+<p>Spring Security integrates BCryptPasswordEncoder out of the box so never store plain text passwords.</p>
+<pre><code class="language-java">@Bean
+public PasswordEncoder passwordEncoder() {
+    return new BCryptPasswordEncoder();
+}
+
+// Used When Registering a New user
+public void registerUser(String username, String rawPassword) {
+    User user = new User();
+    user.setUsername(username);
+    user.setPassword(passwordEncoder.encode(rawPassword)); //BCryptPasswordEncoder
+    user.setRole("USER");
+    userRepository.save(user);
+}
+</code></pre>
+<p>BCrypt automatically handles salting and is designed to be slow, making brute-force attacks computationally expensive.</p>
+<h2><strong>Role-Based Authorization</strong></h2>
+<p>We can restrict access to specific endpoints based on roles using both annotations and configuration.</p>
+<h4><strong>Via Annotations (Method Level Security)</strong></h4>
+<p>First, we need to enable method security in config</p>
+<pre><code class="language-java">@Configuration
+@EnableMethodSecurity  // need to enable this
+public class SecurityConfig { ... }
+</code></pre>
+<p>Then we can use annotations directly on controller methods</p>
+<pre><code class="language-java">@RestController
+@RequestMapping("/api")
+public class controller {
+
+    @GetMapping("/dashboard")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity&lt;String&gt; getDashboard() {
+        return ResponseEntity.ok("Admin Dashboard");
+    }
+
+    @DeleteMapping("/users/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity&lt;Void&gt; deleteUser(@PathVariable Long id) {
+        userService.deleteUser(id);
+        return ResponseEntity.noContent().build();
+    }
+}
+</code></pre>
+<h4><strong>Via Security Config</strong></h4>
+<pre><code class="language-java">@Configuration
+@EnableWebSecurity
+public class SecurityConfig {
+
+  @Bean
+  public SecurityFilterChain securityFilterChain(HttpSecurity http)
+  throws Exception {
+
+    http
+      .csrf(csrf -&gt; csrf.disable())
+      .authorizeHttpRequests(auth -&gt; auth
+        .requestMatchers("/api/public/**").permitAll()
+        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+        .requestMatchers("/api/user/**").hasRole("USER", "ADMIN")
+        .anyRequest().authenticated()
+      )
+      .httpBasic(Customizer.withDefaults());
+
+    return http.build();
+  }
+}
+</code></pre>
+<h2><strong>Summary</strong></h2>
+<p>We have now learned how to secure your Spring Boot applications from scratch - from basic HTTP auth to database based user</p>
+<ul>
+<li><p>Added Spring Security dependency</p>
+</li>
+<li><p>Created a custom SecurityFilterChain</p>
+</li>
+<li><p>Implemented UserDetailsService with database</p>
+</li>
+<li><p>Encoded passwords with BCrypt</p>
+</li>
+<li><p>Set up role-based authorization</p>
+</li>
+</ul>
+]]></content:encoded></item><item><title><![CDATA[A Guide to Scheduling Tasks in Spring Boot Using @Scheduled]]></title><description><![CDATA[Learn how to efficiently schedule tasks in Spring Boot using @Scheduled for automation, including fixed rates, delays, and cron expressions]]></description><link>https://sahilrajput.hashnode.dev/a-guide-to-scheduling-tasks-in-spring-boot-using-scheduled</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/a-guide-to-scheduling-tasks-in-spring-boot-using-scheduled</guid><category><![CDATA[Springboot]]></category><category><![CDATA[Spring framework]]></category><category><![CDATA[Java]]></category><category><![CDATA[cronjob]]></category><category><![CDATA[scheduler]]></category><category><![CDATA[Spring]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Mon, 30 Jun 2025 09:23:18 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1751275284852/127bcb2f-fd72-4adf-b1a5-8cfec6dd49bd.jpeg" length="0" type="image/jpeg"/><content:encoded><![CDATA[<h1 id="heading-overview"><strong>Overview</strong></h1>
+<p>In modern applications, there are numerous scenarios where tasks must run at specific intervals or periodically. These tasks include deleting old log files, clearing temporary data, cache management, triggering alerts or emails, and data synchronization.</p>
+<p>Scheduled tasks can make any application more efficient and intelligent.</p>
+<h1 id="heading-what-is-scheduling-in-spring-boot">What is Scheduling in Spring Boot?</h1>
+<p>Spring Boot provides built-in support for task scheduling using the <code>scheduled</code> annotation. This annotation allows us to execute any method periodically based on a fixed rate, fixed delay, or cron expression.</p>
+<h1 id="heading-enable-support-for-scheduling">Enable Support for Scheduling</h1>
+<p>To make sure Scheduling runs, first we need enable scheduling in any spring boot applications. This can be done by adding <code>EnableScheduling</code> annotation to a configuration class or main application class.</p>
+<pre><code class="lang-java"><span class="hljs-keyword">import</span> org.springframework.boot.SpringApplication;
+<span class="hljs-keyword">import</span> org.springframework.boot.autoconfigure.SpringBootApplication;
+<span class="hljs-keyword">import</span> org.springframework.scheduling.annotation.EnableScheduling;
+
+<span class="hljs-meta">@SpringBootApplication</span>
+<span class="hljs-meta">@EnableScheduling</span>
+<span class="hljs-keyword">public</span> <span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">SchedulerApplication</span> </span>{
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">static</span> <span class="hljs-keyword">void</span> <span class="hljs-title">main</span><span class="hljs-params">(String[] args)</span> </span>{
+        SpringApplication.run(SchedulerApplication.class, args);
+    }
+}
+</code></pre>
+<h1 id="heading-different-scheduling-options">Different Scheduling Options</h1>
+<p>Now, there are different scheduling strategies.</p>
+<h2 id="heading-1-fixed-rate">1) Fixed Rate</h2>
+<p><code>Fixed Rate</code> executes the annotated method at a fixed interval, counting from the start of the previous execution of same method.</p>
+<pre><code class="lang-java"><span class="hljs-meta">@Scheduled(fixedRate = 10000)</span>
+<span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">fixedRateTask</span><span class="hljs-params">()</span> </span>{
+    System.out.println(<span class="hljs-string">"Fixed Rate -&gt; Execution Time : "</span> + <span class="hljs-keyword">new</span> Date());
+}
+</code></pre>
+<p>This method executes every 10 seconds, starting from the start time of previous execution.</p>
+<h2 id="heading-2-fixed-delay">2) Fixed Delay</h2>
+<p><code>Fixed Delay</code> executes the annotated method with fixed delay after the completion of the last execution.</p>
+<pre><code class="lang-java"><span class="hljs-meta">@Scheduled(fixedDelay = 10000)</span>
+<span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">fixedDelayTask</span><span class="hljs-params">()</span> </span>{
+    System.out.println(<span class="hljs-string">"Fixed Delay -&gt; Execution Time : "</span> + <span class="hljs-keyword">new</span> Date());
+}
+</code></pre>
+<p>This method waits for 10 seconds after a task finished and after that starts the next execution.</p>
+<h2 id="heading-3-initial-delay">3) Initial Delay</h2>
+<p><code>Initial Delay</code> waits for defined timing once application starts and then defined execution starts.</p>
+<h3 id="heading-initial-delay-and-fixed-rate">Initial Delay and Fixed Rate</h3>
+<p>once application started, this will executes after defined initial delay and then repeated executions based on fixed rate.</p>
+<pre><code class="lang-java"><span class="hljs-meta">@Scheduled(initialDelay = 20000, fixedRate = 10000)</span>
+<span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">initialDelayFixedRateTask</span><span class="hljs-params">()</span> </span>{
+    System.out.println(<span class="hljs-string">"Initial Delay : Fixed Rate -&gt; Execution Time : "</span> + <span class="hljs-keyword">new</span> Date());
+}
+</code></pre>
+<p>This method waits for 20 seconds once application is started and after that executes every 10 seconds, starting from the start time of previous execution.</p>
+<h3 id="heading-initial-delay-and-fixed-delay">Initial Delay and Fixed Delay</h3>
+<p>once application started, this will executes after defined initial delay and then repeated executions based on fixed Delay.</p>
+<pre><code class="lang-java"><span class="hljs-meta">@Scheduled(initialDelay = 20000, fixedDelay = 10000)</span>
+<span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">initialDelayFixedDelayTask</span><span class="hljs-params">()</span> </span>{
+    System.out.println(<span class="hljs-string">"Initial Delay : Fixed Delay -&gt; Execution Time : "</span> + <span class="hljs-keyword">new</span> Date());
+}
+</code></pre>
+<p>This method waits for 20 seconds once application is started and after that waits every 10 seconds after a task finished and after that starts the next execution.</p>
+<h2 id="heading-4-cron-expression">4) Cron Expression</h2>
+<p><code>Cron Expression</code> is useful when we need to set up more advanced schedules.</p>
+<pre><code class="lang-java"><span class="hljs-meta">@Scheduled(cron = "0 0 0/1 * * *")</span>
+<span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">cronTask</span><span class="hljs-params">()</span> </span>{
+    System.out.println(<span class="hljs-string">"Cron Task -&gt; Execution Time : "</span> + <span class="hljs-keyword">new</span> Date());
+}
+</code></pre>
+<p>Runs at the start of every hour.</p>
+<p><strong>Cron format</strong> is like <code>second, minute, hour, day of month, month, day(s) of week</code> which we need to consider while defining any expressions.</p>
+<h1 id="heading-real-work-examples">Real Work Examples</h1>
+<h3 id="heading-data-synchronization">Data Synchronization</h3>
+<ul>
+<li><p>Syncing data between to system (e.g. internal DB to external DB)</p>
+</li>
+<li><p>Fetching data from third party APIs (e.g. pulling weather stats every 5 minutes)</p>
+</li>
+</ul>
+<h3 id="heading-system-maintain-and-clean-up">System Maintain and Clean-up</h3>
+<ul>
+<li><p>Deleting old log files / temporary data from system / database to free up space</p>
+</li>
+<li><p>Clearing cache periodically</p>
+</li>
+</ul>
+<h3 id="heading-alerts-and-notifications">Alerts and Notifications</h3>
+<ul>
+<li><p>Sending daily, weekly, monthly emails or sms (e.g. reminders, invoices, payment reminders)</p>
+</li>
+<li><p>Push notifications regarding events at specific timings</p>
+</li>
+</ul>
+<h3 id="heading-report-generation">Report Generation</h3>
+<ul>
+<li><p>Generating reports from database</p>
+</li>
+<li><p>Generating usages summaries every month</p>
+</li>
+</ul>
+<h3 id="heading-batch-processing">Batch Processing</h3>
+<ul>
+<li><p>Processing large datasets in batched manner during off-peak hours</p>
+</li>
+<li><p>Migrating data periodically and creating periodic backups</p>
+</li>
+<li><p>Automating end-of-day operations</p>
+</li>
+</ul>
+<h1 id="heading-conclusion">Conclusion</h1>
+<p>In this article, we explore task scheduling in Spring Boot, showing how it can improve application efficiency by automating tasks like data synchronization, system maintenance, alerts, notifications, batch processing and report generation. Spring Boot's built-in support enables scheduled tasks using fixed rates, delays, and cron expressions, making automation easy with minimal setup. We discuss various scheduling strategies and provide real-world examples to illustrate its flexibility and effectiveness in streamlining operations.</p>
+]]></content:encoded></item><item><title><![CDATA[Documenting a Spring REST API Using OpenAPI and Swagger-UI]]></title><description><![CDATA[Learn to document Spring REST APIs using SpringDoc and Swagger-UI, simplifying API docs generation with OpenAPI for Spring Boot applications]]></description><link>https://sahilrajput.hashnode.dev/documenting-a-spring-rest-api-using-openapi-and-swagger-ui</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/documenting-a-spring-rest-api-using-openapi-and-swagger-ui</guid><category><![CDATA[Springboot]]></category><category><![CDATA[APIs]]></category><category><![CDATA[documentation]]></category><category><![CDATA[APIDocumentation]]></category><category><![CDATA[Java]]></category><category><![CDATA[REST API]]></category><category><![CDATA[swagger-ui]]></category><category><![CDATA[Spring framework]]></category><category><![CDATA[Spring]]></category><category><![CDATA[SpringBoot3]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Sat, 17 Feb 2024 10:34:10 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1708165584039/5bd2113a-76de-4792-b433-d41b4000c5d8.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<p>In my previous blogs, we have seen how to develop REST CRUD APIs using Spring Boot and MongoDB.</p>
+<ul>
+<li><p>Spring Boot + MongoDB : Pagination APIs - <a target="_blank" href="https://sahilrajput.hashnode.dev/java-greater-spring-boot-mongodb-api-with-pagination">Click Link</a></p>
+<ul>
+<li>In this blog, we have created some APIs to get data from database using pagination.</li>
+</ul>
+</li>
+<li><p>Spring Boot + MongoDB : CURD APIs - <a target="_blank" href="https://sahilrajput.hashnode.dev/java-spring-boot-mongodb-crud-apis">Click Link</a></p>
+<ul>
+<li>In this blog, we have created some APIs like create, update, delete and get data from database.</li>
+</ul>
+</li>
+</ul>
+<h1 id="heading-overview"><strong>Overview</strong></h1>
+<p>In today's development, there are so many things connected with APIs and this APIs are really helpful if we are dealing with multiple platform apps and multiple system together.</p>
+<p>This kind of APIs needs to be documented properly so as and when required any developer can take a better look at this APIs and use this in very efficient way.</p>
+<p>Documentation is an essential part of building any REST APIs.</p>
+<p>In this blog, we’ll look at SpringDoc, which simplifies the generation and maintenance of API docs based on the OpenAPI specification for Spring Boot applications.</p>
+<h1 id="heading-technology"><strong>Technology</strong></h1>
+<ul>
+<li><p>Java</p>
+</li>
+<li><p>Spring Boot</p>
+</li>
+<li><p>MongoDB</p>
+</li>
+<li><p>Maven</p>
+</li>
+</ul>
+<h1 id="heading-project-structure"><strong>Project Structure</strong></h1>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1708160084628/5f6a9c44-e1b3-4ce5-96e7-95e21bd723a8.png" alt class="image--center mx-auto" /></p>
+<p>Till now, we have created project and some basic APIs developed. If you need to re-visit that topics please follow the link mentioned above.</p>
+<p>Now, we are going to modify our code and going to add new dependency related to SpringDoc and OpenAPI.</p>
+<h1 id="heading-new-dependency">New Dependency</h1>
+<p>Spring Boot 3.x requires to use version 2 of springdoc-openapi.</p>
+<pre><code class="lang-xml"><span class="hljs-comment">&lt;!-- https://mvnrepository.com/artifact/org.springdoc/springdoc-openapi-starter-webmvc-ui --&gt;</span>
+<span class="hljs-tag">&lt;<span class="hljs-name">dependency</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">groupId</span>&gt;</span>org.springdoc<span class="hljs-tag">&lt;/<span class="hljs-name">groupId</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">artifactId</span>&gt;</span>springdoc-openapi-starter-webmvc-ui<span class="hljs-tag">&lt;/<span class="hljs-name">artifactId</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">version</span>&gt;</span>2.3.0<span class="hljs-tag">&lt;/<span class="hljs-name">version</span>&gt;</span>
+<span class="hljs-tag">&lt;/<span class="hljs-name">dependency</span>&gt;</span>
+</code></pre>
+<h1 id="heading-openapi-description-path"><strong>OpenAPI Description Path</strong></h1>
+<p>After adding the dependency correctly, we can run our application and find the OpenAPI descriptions at /v3/api-docs, which is the default path:</p>
+<pre><code class="lang-bash">http://localhost:8080/v3/api-docs
+</code></pre>
+<p>Further, we can customize the path in application.properties using the springdoc.api-docs property. For example, we can set the path to /api-document:</p>
+<pre><code class="lang-bash">springdoc.api-docs.path=/api-document
+</code></pre>
+<p>Then, we’ll be able to access the docs at:</p>
+<pre><code class="lang-bash">http://localhost:8080/api-document
+</code></pre>
+<p>By default, OpenAPI API Document are in JSON format, For yaml format, we can obtain the generated doc at:</p>
+<pre><code class="lang-bash">http://localhost:8080/api-document.yaml
+</code></pre>
+<h1 id="heading-swagger-ui"><strong>Swagger UI</strong></h1>
+<p>The springdoc-openapi library also supports <em>swagger-ui</em> properties. These can be used as Spring Boot properties with the prefix <em>springdoc.swagger-ui</em>.</p>
+<p>For example, we can customize the path of our API documentation by changing the <em>springdoc.swagger-ui.path</em> property inside our <em>application.properties</em> file:</p>
+<pre><code class="lang-bash">springdoc.swagger-ui.path=/api-document.html
+</code></pre>
+<p>So, now our API documentation with Swagger-UI will be available at <a target="_blank" href="http://localhost:8080/swagger-ui/index.html#/">http://localhost:8080/swagger-ui/index.html</a> this url.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1708162913930/5c9c4908-7809-4854-bceb-5e5fad0a2c2b.png" alt class="image--center mx-auto" /></p>
+<h1 id="heading-generate-documentation-using-operation-and-apiresponses">Generate Documentation Using Operation and ApiResponses</h1>
+<p>To add some kind of description to our API, we can use couple of annotations.</p>
+<p>We are going to use Operations and ApiResposnes annotations.</p>
+<pre><code class="lang-java"><span class="hljs-meta">@Operation(summary = "Get a User by its id")</span>
+    <span class="hljs-meta">@ApiResponses(value = {@ApiResponse(responseCode = "200", description = "Found the User", content = {@Content(mediaType = "application/json", schema = @Schema(implementation = User.class))}), @ApiResponse(responseCode = "400", description = "Invalid id supplied", content = @Content), @ApiResponse(responseCode = "404", description = "User not found", content = @Content)})</span>
+    <span class="hljs-meta">@GetMapping(value = "/getUser", produces = MediaType.APPLICATION_JSON_VALUE)</span>
+    <span class="hljs-function"><span class="hljs-keyword">public</span> ResponseEntity&lt;UserResponse&gt; <span class="hljs-title">getUserById</span><span class="hljs-params">(<span class="hljs-meta">@RequestParam</span> BigInteger id)</span> </span>{
+
+        <span class="hljs-keyword">try</span> {
+            <span class="hljs-keyword">return</span> <span class="hljs-keyword">new</span> ResponseEntity&lt;UserResponse&gt;(<span class="hljs-keyword">new</span> UserResponse(HttpStatus.OK.value(), <span class="hljs-string">"Success"</span>, userService.getUserById(id)), HttpStatus.OK);
+        } <span class="hljs-keyword">catch</span> (Exception e) {
+            <span class="hljs-keyword">return</span> <span class="hljs-keyword">new</span> ResponseEntity&lt;UserResponse&gt;(<span class="hljs-keyword">new</span> UserResponse(HttpStatus.INTERNAL_SERVER_ERROR.value(), <span class="hljs-string">"Failure"</span>, <span class="hljs-string">"Not Able To Get User By Id,Please Try After Some Time"</span>), HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+</code></pre>
+<p>Here, now you can see the difference in document,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1708163650892/6f183493-4e72-4dab-90c2-2b9fdffe5c36.png" alt class="image--center mx-auto" /></p>
+<h1 id="heading-disable-springdoc-api-document">Disable SpringDoc : API Document</h1>
+<p>By default, once the dependency is added, SpringDoc is enable but as per environment and requirements we can disable this using properties mentioned below,</p>
+<pre><code class="lang-xml">springdoc.api-docs.enabled=false
+</code></pre>
+<p>Now, you can't access JSON/YAML or Swagger-UI Document as it's disabled.</p>
+<h1 id="heading-disable-swagger-ui">Disable Swagger-UI</h1>
+<p>As we have disabled SpringDoc, we can also disable specific to Swagger-UI only too.</p>
+<p>In order to disable Swagger-UI only, we need to use below mentioned properties,</p>
+<pre><code class="lang-xml">springdoc.swagger-ui.enabled=false
+</code></pre>
+<p>Now, our Swagger-UI is disabled but our JSON/YAML API Doc is enabled.</p>
+<h1 id="heading-package-scan">Package Scan</h1>
+<p>By default, SpringDoc will scan all the packages available in project to generate this document. But, also we can manage and declare what package needs to scan during doc generation using below properties,</p>
+<pre><code class="lang-xml">springdoc.packages-to-scan=package1,package2
+</code></pre>
+<p>We can mentioned multiple packages to scan using comma separated values too.</p>
+<h1 id="heading-important-links">Important Links</h1>
+<p>Over here, we have seen some limited annotations and properties related to SpringDoc and Swagger-UI, You can visit below links for better and in-detail understanding.</p>
+<ul>
+<li><p>Spring Doc - <a target="_blank" href="https://springdoc.org">Click Me</a></p>
+</li>
+<li><p>springdoc-openapi core properties - <a target="_blank" href="https://springdoc.org/#springdoc-openapi-core-properties">Click Me</a></p>
+</li>
+<li><p>swagger-ui properties - <a target="_blank" href="https://springdoc.org/#swagger-ui-properties">Click Me</a></p>
+</li>
+</ul>
+<h1 id="heading-conclusion">Conclusion</h1>
+<p>In today's blog, we have seen how to add SpringDoc-OpenAPI and Swagger-UI based RESTful API documentations.</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on Hashnode and also on <a target="_blank" href="https://twitter.com/Its_SR__"><strong>Twitter</strong></a> / <a target="_blank" href="https://github.com/sahilrajput2223"><strong>GitHub</strong></a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/"><strong>LinkedIn</strong></a> .</p>
+]]></content:encoded></item><item><title><![CDATA[Crafting Multilingual Apps: A Dive into Spring Boot i18n]]></title><description><![CDATA[Crafting Multilingual Apps with Spring Boot i18n simplifies reaching global audiences. Learn how to adapt apps to different languages efficiently]]></description><link>https://sahilrajput.hashnode.dev/crafting-multilingual-apps-a-dive-into-spring-boot-i18n</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/crafting-multilingual-apps-a-dive-into-spring-boot-i18n</guid><category><![CDATA[Springboot]]></category><category><![CDATA[i18n]]></category><category><![CDATA[Java]]></category><category><![CDATA[REST API]]></category><category><![CDATA[Spring]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Mon, 18 Sep 2023 05:01:30 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1694978677713/271a22d1-5e85-4a69-9cbf-d099382778e6.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<h1 id="heading-overview"><strong>Overview</strong></h1>
+<p>We live in a globalised world, So we need our web applications to reach as wide an audience as possible. To do that, there are some cases in which language comes as an issue/problem where some people can't understand one language but they do know their local/native language. So, if our app works with specific user-friendly language then we can reach a large number of users and convert them into valuable consumers of the app.</p>
+<p>Here, the concept of Internationalization (i18n) comes into the picture. In this blog post, we'll explore the concept of internationalization and dive into how Spring Boot simplifies the process of creating applications that can easily adapt to different languages and regions as per our needs.</p>
+<p>In this app, we will add support for 3 languages English, Hindi and French.</p>
+<h1 id="heading-what-is-internationalization-i18n"><strong>What is Internationalization (i18n)?</strong></h1>
+<p>Internationalization (also known as i18n) is the process of developing and designing applications to support multiple languages as needed.</p>
+<p>"i18n" - The term i18n comes from the number of letters between the "i" and "n" in the word "internationalization"</p>
+<p>Internationalization allows developers and businesses to expand their user base and reach a large audience with their specific user experience of languages.</p>
+<h1 id="heading-why-is-i18n-important"><strong>Why is i18n Important?</strong></h1>
+<p><strong>i18n can help you:</strong></p>
+<ul>
+<li><p>Increase your user base</p>
+</li>
+<li><p>Increase user experience</p>
+</li>
+<li><p>Comply with local regulations and accessibility</p>
+</li>
+</ul>
+<h1 id="heading-spring-boot-and-i18n">Spring Boot and i18n</h1>
+<p>Now, we will see how we can develop i18n using Spring Boot.</p>
+<p>Spring Boot makes it simpler to implement i18n in any application. Let's explore steps to internationalize a Spring Boot application.</p>
+<h2 id="heading-create-a-new-spring-boot-app">Create a new Spring Boot App</h2>
+<p>To create a new spring boot app you can use IDE editor or you can use <a target="_blank" href="https://start.spring.io">spring initializer</a>.</p>
+<p>Once you visit the link, you can see something like this,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1694969836245/f883d973-09b4-4800-9c06-ff09fc358474.png" alt class="image--center mx-auto" /></p>
+<p>Here, you can update version-related things and also give spring boot application related information. Also, you can add dependencies from here or you can also add them later in the <code>pom.xml</code> file.</p>
+<p>Once done, generate and download the project and open it in IDE.</p>
+<h2 id="heading-dependencies-add">Dependencies Add</h2>
+<p>Now, we need to add one dependency in <code>pom.xml</code> file to create REST APIs. We are using Maven as our build tool.</p>
+<pre><code class="lang-xml"><span class="hljs-tag">&lt;<span class="hljs-name">dependency</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">groupId</span>&gt;</span>org.springframework.boot<span class="hljs-tag">&lt;/<span class="hljs-name">groupId</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">artifactId</span>&gt;</span>spring-boot-starter-web<span class="hljs-tag">&lt;/<span class="hljs-name">artifactId</span>&gt;</span>
+<span class="hljs-tag">&lt;/<span class="hljs-name">dependency</span>&gt;</span>
+</code></pre>
+<h2 id="heading-create-language-resources">Create Language Resources</h2>
+<p>Now, as we need to add 3 languages support, we need to create three properties files under the resources folder as per languages</p>
+<pre><code class="lang-markdown"><span class="hljs-code">```
+└───resources
+    └───i18nSources
+    │    └───languageSources
+    │    │    messages_en.properties
+    │    │    messages_fr.properties
+    │    │    messages_hi.properties
+```</span>
+</code></pre>
+<p>As you can see, we have created folders <code>i18nSources/languageSources</code> inside resources and in that folder, we have created three properties files as per our languages.</p>
+<h3 id="heading-messagesenproperties">messages_en.properties</h3>
+<p>This file is used to store English contents and we will use this file when we want to serve English app users.</p>
+<pre><code class="lang-ini"><span class="hljs-comment"># messages_en.properties</span>
+<span class="hljs-attr">welcome.message</span>=Hello
+<span class="hljs-attr">language.file</span>=English File Called
+</code></pre>
+<h3 id="heading-messagesfrproperties">messages_fr.properties</h3>
+<p>This file is used to store French contents and we will use this file when we want to serve French app users.</p>
+<pre><code class="lang-ini"><span class="hljs-comment"># messages_fr.properties</span>
+<span class="hljs-attr">welcome.message</span>=Bonjour
+<span class="hljs-attr">language.file</span>=French File Called
+</code></pre>
+<h3 id="heading-messageshiproperties">messages_hi.properties</h3>
+<p>This file is used to store Hindi content and we will use this file when we want to serve Hindi app users.</p>
+<pre><code class="lang-ini"><span class="hljs-comment"># messages_hi.properties</span>
+<span class="hljs-attr">welcome.message</span>=\u0928\u092e\u0938\u094d\u0924\u0947
+<span class="hljs-comment"># reads to "नमस्ते"</span>
+<span class="hljs-comment"># Need to convert Native to ascii for Hindi words (Ex. native2ascii)</span>
+<span class="hljs-attr">language.file</span>=Hindi File Called
+</code></pre>
+<p>Make sure for Hindi text we convert to ASCII values from native.</p>
+<h2 id="heading-messagesource-configuration-layer">MessageSource Configuration Layer</h2>
+<p>As of now, we have created resource bundles (language properties files). Now, we need to add a configuration to pick basename for <code>ResourceBundleMessageSource</code> and generate bean for <code>MessageSource</code>.</p>
+<pre><code class="lang-java"><span class="hljs-comment">// LanguageConfig.java</span>
+<span class="hljs-keyword">package</span> io.github.sahilrajput2223.spring_boot_internationalization.config;
+
+<span class="hljs-keyword">import</span> org.springframework.context.MessageSource;
+<span class="hljs-keyword">import</span> org.springframework.context.annotation.Bean;
+<span class="hljs-keyword">import</span> org.springframework.context.annotation.Configuration;
+<span class="hljs-keyword">import</span> org.springframework.context.support.ResourceBundleMessageSource;
+
+<span class="hljs-meta">@Configuration</span>
+<span class="hljs-keyword">public</span> <span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">LanguageConfig</span> </span>{
+
+    <span class="hljs-meta">@Bean</span>
+    <span class="hljs-function"><span class="hljs-keyword">public</span> MessageSource <span class="hljs-title">messageSource</span><span class="hljs-params">()</span> </span>{
+        ResourceBundleMessageSource resourceBundleMessageSource = <span class="hljs-keyword">new</span> ResourceBundleMessageSource();
+        resourceBundleMessageSource.setBasename(<span class="hljs-string">"i18nSources/languageSources/messages"</span>);
+        <span class="hljs-keyword">return</span> resourceBundleMessageSource;
+    }
+
+}
+</code></pre>
+<p>here, we have mentioned our basename of message resource bundles as <code>i18nSources/languageSources/messages</code> because we have created a folder structure like that and our properties file naming pattern is messages_XX.properties and XX is a specific language code to identify.</p>
+<h2 id="heading-rest-controller-layer">REST Controller Layer</h2>
+<p>Now, we have completed all setup and we can create our REST API to fetch details based on <code>Accept-Language</code> Header.</p>
+<pre><code class="lang-java"><span class="hljs-comment">// SpringBootInternationalizationController.java</span>
+<span class="hljs-keyword">package</span> io.github.sahilrajput2223.spring_boot_internationalization.controller;
+
+<span class="hljs-keyword">import</span> io.github.sahilrajput2223.spring_boot_internationalization.response.HelloResponseDTO;
+<span class="hljs-keyword">import</span> io.github.sahilrajput2223.spring_boot_internationalization.service.SpringBootInternationalizationService;
+<span class="hljs-keyword">import</span> org.springframework.beans.factory.annotation.Autowired;
+<span class="hljs-keyword">import</span> org.springframework.http.ResponseEntity;
+<span class="hljs-keyword">import</span> org.springframework.web.bind.annotation.GetMapping;
+<span class="hljs-keyword">import</span> org.springframework.web.bind.annotation.RequestHeader;
+<span class="hljs-keyword">import</span> org.springframework.web.bind.annotation.RestController;
+
+<span class="hljs-keyword">import</span> java.util.Locale;
+
+<span class="hljs-meta">@RestController</span>
+<span class="hljs-keyword">public</span> <span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">SpringBootInternationalizationController</span> </span>{
+
+    <span class="hljs-meta">@Autowired</span>
+    SpringBootInternationalizationService springBootInternationalizationService;
+
+    <span class="hljs-meta">@GetMapping(value = "/api/user/hello")</span>
+    <span class="hljs-function"><span class="hljs-keyword">public</span> ResponseEntity&lt;HelloResponseDTO&gt; <span class="hljs-title">getHelloMessageBasedOnLanguage</span><span class="hljs-params">(
+        <span class="hljs-meta">@RequestHeader(name = "Accept-Language", required = false)</span> Locale locale)</span> </span>{
+        <span class="hljs-keyword">return</span> springBootInternationalizationService.getHelloMessageBasedOnLanguage(locale);
+    }
+}
+</code></pre>
+<p>here, we have created one <code>GET</code> API having <code>api/user/hello</code> endpoint. Also, we have added <code>@RequestHeader(name = "Accept-Language", required = false) Locale locale</code> in API logic to fetch language header information and pass it to the service layer so that we can use that to fetch language-specific values and messages later.</p>
+<h2 id="heading-service-layer">Service Layer</h2>
+<p>In the service layer, based on <code>locale</code> header we are going to fetch values from the messages resources bundle as per languages.</p>
+<pre><code class="lang-java"><span class="hljs-comment">// SpringBootInternationalizationService.java</span>
+<span class="hljs-keyword">package</span> io.github.sahilrajput2223.spring_boot_internationalization.service;
+
+<span class="hljs-keyword">import</span> io.github.sahilrajput2223.spring_boot_internationalization.response.HelloResponseDTO;
+<span class="hljs-keyword">import</span> org.springframework.beans.factory.annotation.Autowired;
+<span class="hljs-keyword">import</span> org.springframework.context.MessageSource;
+<span class="hljs-keyword">import</span> org.springframework.http.HttpStatus;
+<span class="hljs-keyword">import</span> org.springframework.http.ResponseEntity;
+<span class="hljs-keyword">import</span> org.springframework.stereotype.Service;
+
+<span class="hljs-keyword">import</span> java.util.Locale;
+
+<span class="hljs-meta">@Service</span>
+<span class="hljs-keyword">public</span> <span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">SpringBootInternationalizationService</span> </span>{
+
+    <span class="hljs-meta">@Autowired</span>
+    MessageSource messageSource;
+
+    <span class="hljs-function"><span class="hljs-keyword">public</span> ResponseEntity&lt;HelloResponseDTO&gt; <span class="hljs-title">getHelloMessageBasedOnLanguage</span><span class="hljs-params">(Locale locale)</span> </span>{
+        HelloResponseDTO helloResponseDTO = <span class="hljs-keyword">new</span> HelloResponseDTO();
+        helloResponseDTO.setMessage(messageSource.getMessage(<span class="hljs-string">"welcome.message"</span>, <span class="hljs-keyword">null</span>, locale));
+        helloResponseDTO.setLanguageCalled(messageSource.getMessage(<span class="hljs-string">"language.file"</span>, <span class="hljs-keyword">null</span>, locale));
+        helloResponseDTO.setStatus(HttpStatus.OK.value());
+        helloResponseDTO.setHttpStatus(HttpStatus.OK);
+        <span class="hljs-keyword">return</span> <span class="hljs-keyword">new</span> ResponseEntity&lt;&gt;(helloResponseDTO, HttpStatus.OK);
+    }
+}
+</code></pre>
+<p>here, we are fetching messages from the resource bundle using <code>messageSource.getMessage()</code> method and as param we are passing the key for that message and locale param for language. Based on that we will get specific messages in specific languages.</p>
+<p>Also note that we have created on POJO class named <code>HelloResponseDTO.java</code> to give a response from API.</p>
+<pre><code class="lang-java"><span class="hljs-comment">// HelloResponseDTO.java</span>
+<span class="hljs-keyword">package</span> io.github.sahilrajput2223.spring_boot_internationalization.response;
+
+<span class="hljs-keyword">import</span> org.springframework.http.HttpStatus;
+
+<span class="hljs-keyword">public</span> <span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">HelloResponseDTO</span> </span>{
+
+    <span class="hljs-keyword">private</span> HttpStatus httpStatus;
+    <span class="hljs-keyword">private</span> <span class="hljs-keyword">int</span> status;
+    <span class="hljs-keyword">private</span> String message;
+    <span class="hljs-keyword">private</span> String languageCalled;
+
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-title">HelloResponseDTO</span><span class="hljs-params">()</span> </span>{
+    }
+
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-title">HelloResponseDTO</span><span class="hljs-params">(HttpStatus httpStatus, <span class="hljs-keyword">int</span> status, 
+                    String message, String languageCalled)</span> </span>{
+        <span class="hljs-keyword">this</span>.httpStatus = httpStatus;
+        <span class="hljs-keyword">this</span>.status = status;
+        <span class="hljs-keyword">this</span>.message = message;
+        <span class="hljs-keyword">this</span>.languageCalled = languageCalled;
+    }
+
+    <span class="hljs-function"><span class="hljs-keyword">public</span> HttpStatus <span class="hljs-title">getHttpStatus</span><span class="hljs-params">()</span> </span>{
+        <span class="hljs-keyword">return</span> httpStatus;
+    }
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">setHttpStatus</span><span class="hljs-params">(HttpStatus httpStatus)</span> </span>{
+        <span class="hljs-keyword">this</span>.httpStatus = httpStatus;
+    }
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">int</span> <span class="hljs-title">getStatus</span><span class="hljs-params">()</span> </span>{
+        <span class="hljs-keyword">return</span> status;
+    }
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">setStatus</span><span class="hljs-params">(<span class="hljs-keyword">int</span> status)</span> </span>{
+        <span class="hljs-keyword">this</span>.status = status;
+    }
+    <span class="hljs-function"><span class="hljs-keyword">public</span> String <span class="hljs-title">getMessage</span><span class="hljs-params">()</span> </span>{
+        <span class="hljs-keyword">return</span> message;
+    }
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">setMessage</span><span class="hljs-params">(String message)</span> </span>{
+        <span class="hljs-keyword">this</span>.message = message;
+    }
+    <span class="hljs-function"><span class="hljs-keyword">public</span> String <span class="hljs-title">getLanguageCalled</span><span class="hljs-params">()</span> </span>{
+        <span class="hljs-keyword">return</span> languageCalled;
+    }
+    <span class="hljs-function"><span class="hljs-keyword">public</span> <span class="hljs-keyword">void</span> <span class="hljs-title">setLanguageCalled</span><span class="hljs-params">(String languageCalled)</span> </span>{
+        <span class="hljs-keyword">this</span>.languageCalled = languageCalled;
+    }
+}
+</code></pre>
+<h2 id="heading-done-with-coding-lets-test-now">Done with coding, Let's test now</h2>
+<p>Now, that we are done with our coding part, let's run the project.</p>
+<p>Once you run the project, you can see something like this,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1694975611318/a18829da-e588-4bb8-8ce0-9955cec63baf.png" alt class="image--center mx-auto" /></p>
+<p>that means, the project is started successfully.</p>
+<p>Now, we are going to use Postman to call APIs and check responses as requested in the header.</p>
+<h3 id="heading-default-language-no-accept-language-header">Default Language - No <code>Accept-Language</code> Header</h3>
+<p>if you do not pass <code>Accept-Language</code> header then default <code>English</code> language is going to serve as an API response.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1694975859593/54f2ec0a-0b9c-472b-aaac-9f06a4c06e7b.png" alt class="image--center mx-auto" /></p>
+<p>as you can see in the above image, we are getting messages in the English language.</p>
+<h3 id="heading-english-language-accept-language-header-set-to-en-or-en-en">English Language - <code>Accept-Language</code> Header set to <code>en</code> or <code>en-EN</code></h3>
+<p>if you want API response in English language then in <code>Accept-Language</code> header you need to set to <code>en</code> or <code>en-EN</code></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1694976035087/af0df54a-0c94-41f6-a54c-3e1dd334f99b.png" alt class="image--center mx-auto" /></p>
+<p>as you can see in the above image, we are getting messages in the English language and we have set Accept-Language Header set to en-EN.</p>
+<h3 id="heading-hindi-language-accept-language-header-set-to-hi-or-hi-in">Hindi Language - <code>Accept-Language</code> Header set to <code>hi</code> or <code>hi-IN</code></h3>
+<p>if you want API response in Hindi language then in <code>Accept-Language</code> header you need to set to <code>hi</code> or <code>hi-IN</code></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1694976259148/bb0e1dab-74dc-480b-8566-96e562eee16f.png" alt class="image--center mx-auto" /></p>
+<p>as you can see in the above image, we are getting messages in the Hindi language and we have set Accept-Language Header set to hi-IN.</p>
+<h3 id="heading-french-language-accept-language-header-set-to-fr-or-fr-fr">French Language - <code>Accept-Language</code> Header set to <code>fr</code> or <code>fr-FR</code></h3>
+<p>if you want API response in Hindi language then in <code>Accept-Language</code> header you need to set to <code>fr</code> or <code>fr-FR</code></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1694976405567/eececf58-8a8e-478e-af49-3de615b85ed6.png" alt class="image--center mx-auto" /></p>
+<p>as you can see in the above image, we are getting messages in the French language and we have set Accept-Language Header set to fr-FR.</p>
+<h2 id="heading-source-code">Source Code</h2>
+<p>GitHub Source Code Link: <a target="_blank" href="https://github.com/sahilrajput2223/spring_boot_internationalization">Click Me</a></p>
+<h2 id="heading-conclusion">Conclusion</h2>
+<p>In today's interconnected world, internationalization (i18n) is not just a choice; it's a necessity for applications looking to make a global impact. Spring Boot, with its robust support for i18n, streamlines the process of creating applications that can seamlessly adapt to various languages and opens doors to a broader audience.</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on <a target="_blank" href="https://sahilrajput.hashnode.dev"><strong>Hashnode</strong></a> and you can reach me at <a target="_blank" href="https://twitter.com/Its_SR__"><strong>Twitter</strong></a> / <a target="_blank" href="https://github.com/sahilrajput2223"><strong>GitHub</strong></a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil"><strong>LinkedIn</strong></a>.</p>
+]]></content:encoded></item><item><title><![CDATA[Flutter: A test drive]]></title><description><![CDATA[Learn how to set up and run a Flutter application, experience hot reload for faster development, and ensure your environment is ready]]></description><link>https://sahilrajput.hashnode.dev/flutter-test-drive</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/flutter-test-drive</guid><category><![CDATA[Flutter]]></category><category><![CDATA[Flutter Examples]]></category><category><![CDATA[2Articles1Week]]></category><category><![CDATA[Cross Platform App Development. ]]></category><category><![CDATA[cross platfom]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Sun, 04 Jun 2023 06:16:07 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1685859085705/5959a556-ed92-4863-85bf-6d4c01de0bbb.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello, world!</p>
+<p>In this series of Flutter, previously we have seen how to set up Flutter and IDE in your environment. You can see that over this <a target="_blank" href="https://sahilrajput.hashnode.dev/guide-for-setting-up-flutter">link</a>.</p>
+<p>Make sure you have everything installed in your environment and to do that if needed revisit the previous <a target="_blank" href="https://sahilrajput.hashnode.dev/guide-for-setting-up-flutter">blog</a>.</p>
+<p>In this blog, will create a new Flutter application from the template and try to make it run on our device. Also, with this, we will experience a <code>hot reload</code> for faster app development.</p>
+<h2 id="heading-start-android-studio">Start Android Studio</h2>
+<p>Once, you start Android Studio (development IDE) you can see a nearly similar screen (based on version),</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685854317891/82ce0730-93b8-4991-aa55-a91489732c12.png" alt class="image--center mx-auto" /></p>
+<h2 id="heading-select-new-flutter-project">Select New Flutter Project</h2>
+<p>Now, select the new Flutter project and add some details like <strong>project name</strong>, <strong>language</strong>, <strong>build system</strong>, <strong>project type</strong>, <strong>platforms</strong>, <strong>root folder</strong> and <strong>project file location</strong> etc.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685855131440/4fa1031a-1787-47b4-a6c8-f33a5a151bcc.png" alt class="image--center mx-auto" /></p>
+<p>Once everything is done press <code>create</code> to create a project.</p>
+<p>Now, let's wait till Android Studio create our Flutter project and do a complete setup for the same.</p>
+<h2 id="heading-run-the-app">Run the App</h2>
+<p>Once Android Studio created our project you can see below mentioned screen,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685855274743/bb84943a-532e-4c6f-a58e-736fa4d9455d.png" alt class="image--center mx-auto" /></p>
+<p>Now, we can run our test-drive application on our device. To do that,</p>
+<p>Locate the main Android Studio toolbar:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685855447460/61295151-8ee8-4002-adc6-d967e0b1dec4.png" alt class="image--center mx-auto" /></p>
+<p>Here, you can see your attached physical device or you can create a virtual device from Tools &gt; Device Manager.</p>
+<p>If the physical device is connected, you can see the below screen,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685855738835/e7418532-b894-44fe-97ce-5dcb60896477.png" alt class="image--center mx-auto" /></p>
+<p>Now, you can run <code>main.dart</code> file to see if our first Flutter testing app is running on a device or not.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685858110429/39a26201-3e51-4007-b7b9-db549027f4ae.png" alt class="image--center mx-auto" /></p>
+<p>You can see in the Android Studio console that the app is running and syncing files to the device.</p>
+<p>and, in the device, you can see that our app (with sample code) is running,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685858262683/3a4c869b-d786-401b-88eb-d28e5652506c.jpeg" alt class="image--center mx-auto" /></p>
+<p>Great. Now, you have tested that your environment is working fine and ready to start further learning Flutter.</p>
+<h2 id="heading-try-hot-reload">Try hot reload</h2>
+<p>With Flutter, we can do faster development with <code>Hot Reload</code>.</p>
+<p>Hot Reload is, the code of a live running app without restarting or losing the app state</p>
+<ol>
+<li><p>Open <code>lib/main.dart</code>.</p>
+</li>
+<li><p>Change the String,</p>
+<pre><code class="lang-plaintext"> Flutter Demo Home Page
+</code></pre>
+<p> to,</p>
+<pre><code class="lang-plaintext"> Flutter - Test Drive
+</code></pre>
+</li>
+<li><p>Now, Save your changes/trigger <strong>Save All</strong>, or click <strong>Hot Reload</strong></p>
+</li>
+<li><p>You’ll see the updated string in the running app with immediate effect.</p>
+</li>
+</ol>
+<p>Inorder to use Hot Reload, make sure your app is running all the time.</p>
+<h2 id="heading-conclusion">Conclusion</h2>
+<p>Congratulations! You have successfully created and run testing Flutter app on your environment.</p>
+<p>Happy coding and thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on <a target="_blank" href="https://sahilrajput.hashnode.dev/"><strong>Hashnode</strong></a> and also you can reach me on <a target="_blank" href="https://twitter.com/Its_SR__"><strong>Twitter</strong></a> / <a target="_blank" href="https://github.com/sahilrajput2223"><strong>GitHub</strong></a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/"><strong>LinkedIn</strong></a>.</p>
+]]></content:encoded></item><item><title><![CDATA[A Step-by-Step Guide for Setting Up Flutter]]></title><description><![CDATA[Learn how to set up Flutter on your machine with this step-by-step guide for installing Flutter SDK and Android Studio]]></description><link>https://sahilrajput.hashnode.dev/guide-for-setting-up-flutter</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/guide-for-setting-up-flutter</guid><category><![CDATA[Flutter]]></category><category><![CDATA[Cross Platform App Development. ]]></category><category><![CDATA[cross platfom]]></category><category><![CDATA[installation guide]]></category><category><![CDATA[2Articles1Week]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Sat, 03 Jun 2023 18:05:59 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1685814848772/35be5f1c-66fe-404c-b530-7083814b7a2d.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Flutter, developed by Google, is a powerful open-source framework for building cross-platform mobile applications. With its fast development cycles, expressive UI, and native performance, Flutter has gained popularity among developers.</p>
+<p>In this blog post, we will guide you through the step-by-step process of setting up Flutter on your machine.</p>
+<h2 id="heading-install-flutter">Install Flutter</h2>
+<p>To get started with Flutter, you need to install the Flutter SDK. Follow these steps:</p>
+<ol>
+<li><p>Visit the official Flutter website at <a target="_blank" href="https://flutter.dev"><strong>https://flutter.dev</strong></a> and navigate to the "Get Started" section.</p>
+</li>
+<li><p>Download the Flutter SDK for your operating system (Windows, macOS, or Linux).</p>
+</li>
+<li><p>Extract the downloaded archive to a directory of your choice. For example, on Windows, you can extract it to "C:\flutter" or any specific folder which you like.</p>
+</li>
+<li><p>Add the Flutter SDK to your system's PATH variable:</p>
+<ul>
+<li><p>On Windows:</p>
+<ul>
+<li><p>Open the Start menu and search for "Environment Variables."</p>
+</li>
+<li><p>Select "Edit the system environment variables."</p>
+</li>
+<li><p>Click on the "Environment Variables" button.</p>
+</li>
+<li><p>In the "System Variables" section, select "Path" and click "Edit."</p>
+</li>
+<li><p>Add the Flutter SDK's "bin" directory path to the list. For example, "C:\flutter\bin" or any specific folder in which you have you have extracted the Flutter downloaded archive. For example, "path-to-folder\flutter\bin".</p>
+</li>
+<li><p>Click "OK" to save the changes.</p>
+</li>
+</ul>
+</li>
+<li><p>On macOS/Linux:</p>
+<ul>
+<li><p>Open a terminal window.</p>
+</li>
+<li><p>Run the command <code>sudo nano /etc/paths</code>.</p>
+</li>
+<li><p>Add the path to the Flutter SDK's "bin" directory at the end of the file.</p>
+</li>
+<li><p>Press Ctrl + X, then Y, and Enter to save the file.</p>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ol>
+<p>Once everything is done, you can check and verify your Flutter install and check where it has been installed using the below command,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685812775815/822cb596-54a3-40ad-a167-12abbfbc9447.png" alt class="image--center mx-auto" /></p>
+<p>Great, as of now Flutter installation has been done and verified. Now, run the below command to see if there are any platform dependencies you need to complete the setup,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685812978183/2491ca10-5a2b-4e84-8cc4-70f7c8326950.png" alt class="image--center mx-auto" /></p>
+<p>If any dependencies are pending it will be highlighted as a bold text, take required fixes for the same and run the same command again to see if there are any remaining things required.</p>
+<h2 id="heading-install-android-studio">Install Android Studio</h2>
+<ol>
+<li><p>Download Android Studio from the official website at <a target="_blank" href="https://developer.android.com/studio"><strong>https://developer.android.com/studio</strong></a>.</p>
+</li>
+<li><p>Go through the <code>Android Studio Setup Wizard</code> and complete Android Studio setup in your environment.</p>
+</li>
+<li><p>Run <code>flutter doctor</code> to confirm that Flutter has located your installation of Android Studio. If Flutter cannot locate it, run <code>flutter config --android-studio-dir=&lt;directory&gt;</code> to set the directory that Android Studio is installed to.</p>
+</li>
+</ol>
+<p>Good, our IDE (Android Studio) and Flutter are both installed in our environment/system.</p>
+<h2 id="heading-agree-to-android-licenses">Agree to Android Licenses</h2>
+<p>Now, before using Flutter, You must need to agree to the licenses of the Android SDK platform.</p>
+<p>To do that, perform the below steps,</p>
+<ol>
+<li><p>Open terminal/cmd and execute below mentioned command,</p>
+</li>
+<li><p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685813773822/2a08eb44-63fc-430f-ae1b-e9f4a96bb2d1.png" alt class="image--center mx-auto" /></p>
+<p> Review the terms carefully and once done agree to them.</p>
+</li>
+<li><p>Once agreed to licences, re-run <code>flutter doctor</code> command again to confirm that you are ready to use Flutter.</p>
+</li>
+</ol>
+<h2 id="heading-conclusion">Conclusion</h2>
+<p>Congratulations! You have successfully set up Flutter on your machine. You are now ready to start building high-quality, cross-platform mobile applications using Flutter.</p>
+<p>Happy coding and thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on <a target="_blank" href="https://sahilrajput.hashnode.dev/"><strong>Hashnode</strong></a> and also you can reach me on <a target="_blank" href="https://twitter.com/Its_SR__"><strong>Twitter</strong></a> / <a target="_blank" href="https://github.com/sahilrajput2223"><strong>GitHub</strong></a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/"><strong>LinkedIn</strong></a>.</p>
+]]></content:encoded></item><item><title><![CDATA[Mastering the Art of Python-MongoDB Integration]]></title><description><![CDATA[Learn Python-MongoDB integration with PyMongo. Connect, query, insert, update, and delete data. Essential steps for mastering Python and MongoDB]]></description><link>https://sahilrajput.hashnode.dev/mastering-the-art-of-python-mongodb-integration</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/mastering-the-art-of-python-mongodb-integration</guid><category><![CDATA[Python]]></category><category><![CDATA[MongoDB]]></category><category><![CDATA[python libraries]]></category><category><![CDATA[Programming Blogs]]></category><category><![CDATA[2Articles1Week]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Mon, 29 May 2023 06:32:22 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1685291829100/91572763-0f97-4e3c-9ee1-207e02cf0f8b.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World!</p>
+<p>In this blog post, we'll explore how to connect Python with MongoDB, a popular NoSQL database. Python provides several libraries to work with MongoDB. One of the most commonly used ones is <a target="_blank" href="https://pypi.org/project/pymongo/">PyMongo</a>.</p>
+<h1 id="heading-things-we-are-going-to-use">Things we are going to use</h1>
+<ol>
+<li><p><a target="_blank" href="https://www.python.org">Python</a></p>
+</li>
+<li><p><a target="_blank" href="https://www.jetbrains.com/pycharm/download">PyCharm Community Edition</a></p>
+</li>
+<li><p><a target="_blank" href="https://www.mongodb.com/try/download/community">MongoDB Community Server</a></p>
+</li>
+<li><p><a target="_blank" href="https://www.mongodb.com/products/compass">MongoDB Compass</a></p>
+</li>
+<li><p><a target="_blank" href="https://pypi.org/project/pymongo">PyMongo</a></p>
+</li>
+</ol>
+<h1 id="heading-what-is-mongodb">What is MongoDB?</h1>
+<p>MongoDB is a non-relational document database that provides support for JSON-like storage and has a flexible data model that enables you to store unstructured data, and it provides full indexing support, and replication with rich and intuitive APIs which makes it easy to handle dynamic schemas.</p>
+<h1 id="heading-lets-get-started-with-development">Let's Get Started with Development</h1>
+<p>To connect Python with MongoDB and perform queries, we'll need to follow a few steps.</p>
+<h2 id="heading-step-1-install-pymongo">Step 1: Install PyMongo</h2>
+<p>PyMongo is te official Python <code>driver for MongoDB</code>. To install it, we can use <code>pip</code> (Python Package Manager) with the following command,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685256144312/741f84ca-f702-4b2c-800c-181c460cadef.png" alt class="image--center mx-auto" /></p>
+<h2 id="heading-step-2-import-the-pymongo-library"><strong>Step 2: Import the PyMongo Library</strong></h2>
+<p>Now, once our library is successfully installed we can import it into our Python script:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685256269555/0171b230-aa17-4c2d-86de-b18c4284ab39.png" alt class="image--center mx-auto" /></p>
+<h2 id="heading-step-3-establish-a-connection"><strong>Step 3: Establish a Connection</strong></h2>
+<p>To establish the connection with MongoDB, we first need to create a MongoClient object and specify the MongoDB server's address.</p>
+<p>By default, MongoDB runs on localhost and 27017 port. So, the default MongoDB server address is <code>mongodb://</code><a target="_blank" href="http://localhost:27017/"><code>localhost:27017/</code></a><strong>.</strong></p>
+<p>If your MongoDB is running on a different host or port, make sure you update the connection URL accordingly.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685257037517/0aaed2b9-c844-4446-8e7a-2b4b7093e8e8.png" alt class="image--center mx-auto" /></p>
+<h2 id="heading-step-4-access-a-database"><strong>Step 4: Access a Database</strong></h2>
+<p>Great, now that we have made a successful connection with MongoDB server, we can connect the database with <code>get_database()</code> method and pass the database name as a parameter of <code>MongoClient</code><strong>.</strong></p>
+<p>If the specified database doesn't exist, MongoDB will create it for us.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685257387519/4b562efa-5771-4308-bab7-e1752e63d664.png" alt class="image--center mx-auto" /></p>
+<h2 id="heading-step-5-access-a-collection"><strong>Step 5: Access a Collection</strong></h2>
+<p>In MongoDB, data is going to stored in collections.</p>
+<p>To access a collection, we can use the database object's <code>get_collection()</code> method and provide the collection name as a parameter.</p>
+<p>If the specified collection doesn't exist, MongoDB will create it when we insert data.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685257659409/df825454-5572-44d8-86dd-dac091f4bfcd.png" alt class="image--center mx-auto" /></p>
+<h2 id="heading-step-6-perform-database-operations"><strong>Step 6: Perform Database Operations</strong></h2>
+<p>Now, we have made a successful connection with the collection, we can perform queries on it.</p>
+<ul>
+<li><h3 id="heading-insert-single-record">Insert Single Record</h3>
+<p>  To insert a single record in the collection we need to use <code>insert_one()</code> method on the collection.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685258924791/815f1467-fc29-459d-a70c-d04d5f8d24d9.png" alt class="image--center mx-auto" /></p>
+<p>  Once, data is successfully inserted, we can see</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685258969742/2d5c121e-c988-441c-83c7-2ffd4ee0604d.png" alt class="image--center mx-auto" /></p>
+<p>  Also, we can verify these details in our MongoDB server. To view the MongoDB database and collection, we can use the <code>MongoDB Compass</code> tool.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685267389264/8e94e4ac-b06f-4703-b1ea-2f8bee65f7a4.png" alt class="image--center mx-auto" /></p>
+<p>  As you can see in the above image, <code>single data is inserted</code> in the database.</p>
+</li>
+<li><h3 id="heading-insert-multiple-record">Insert Multiple Record</h3>
+<p>  To insert multiple records in the collection we need to use <code>insert_many()</code> method on the collection.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685280930308/03710043-bb4e-4c59-bf77-a6dc403c157c.png" alt class="image--center mx-auto" /></p>
+<p>  Once, data is successfully inserted, we can see</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685267497457/922c0cea-8c86-415e-ab01-93962319425c.png" alt class="image--center mx-auto" /></p>
+<p>  Now, let's verify in MongoDB Compass,</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685267586268/1a4cabf2-ab9e-4b9d-a2af-bd2b8abbfb8f.png" alt class="image--center mx-auto" /></p>
+<p>  As you can see in the above image, <code>multiple data are inserted</code> in the database.</p>
+</li>
+<li><h3 id="heading-querying-single-data">Querying Single Data</h3>
+<p>  To select data from the collection we can use <code>find_one()</code> method. The <code>find_one()</code> method returns the first occurrence in the selection.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685281310835/64a68d3d-1aba-445e-94df-d92b338c7c33.png" alt class="image--center mx-auto" /></p>
+<p>  Now, you can see in the console that we have fetched the first occurrence from the selection.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685281412592/106efe01-0a96-436a-b8f5-1242541e90b0.png" alt class="image--center mx-auto" /></p>
+</li>
+<li><h3 id="heading-querying-multiple-data"><strong>Querying Multiple Data</strong></h3>
+<p>  To select data from the collection we can also use <code>find()</code> method. This method will return all occurrences in the selection.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685282015370/09a18839-4681-49b6-8ad8-c22fe839ad91.png" alt class="image--center mx-auto" /></p>
+<p>  Now, you can see the below response in the console,</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685282126475/fae7c00c-a584-4430-a6e1-a19ad55c34d0.png" alt class="image--center mx-auto" /></p>
+<p>  As you can see, we didn't pass any single parameter in <code>find()</code> method, which means we are going to see the response as a <code>SELECT *</code> in MySql.</p>
+</li>
+<li><h3 id="heading-update-single-data">Update Single Data</h3>
+<p>  To update single data, we can use <code>update_one()</code> method and to do that we can pass two values as params. The 1st param is against which we need to update data and the 2nd param is which data we need to assign.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685283488600/8e7adb89-fb71-42ea-bde7-69cb225e01e8.png" alt class="image--center mx-auto" /></p>
+<p>  Now, before running this code,</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685283522597/5208af04-42c4-472d-bd1d-1cb259278340.png" alt class="image--center mx-auto" /></p>
+<p>  After running this update query,</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685283591590/344ef12a-8412-4ade-b23b-38bbbedaf246.png" alt class="image--center mx-auto" /></p>
+<p>  You can see in the console that a single record is updated and you can also verify this in MongoDB Compass that the user having the number '1111111111' is having updated name.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685283708728/1f0b4f72-1279-4450-99ac-30760c6cc682.png" alt class="image--center mx-auto" /></p>
+<p>  To update many records at the same time, we can use <code>update_many()</code> method with specific queries with new data to <code>update multiple records</code>.</p>
+</li>
+<li><h3 id="heading-delete-record">Delete Record</h3>
+<p>  To delete a single record from the collection we can use <code>delete_one()</code> with a specific query for which we need to delete data.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685284656642/e509de14-43ab-4641-a73d-f21028f8b82f.png" alt class="image--center mx-auto" /></p>
+<p>  After running this delete query, you can see in the console that a specific <code>single record is deleted</code> from the collection.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685284745660/24a1a2bb-cd6c-4efa-8739-587e86864f98.png" alt class="image--center mx-auto" /></p>
+<p>  To delete many records at the same time, we can use <code>delete_many()</code> method with specific queries to <code>delete multiple records</code>.</p>
+</li>
+<li><h3 id="heading-sort-the-result">Sort the Result</h3>
+<p>  To sort response data from <code>find()</code> method, we can use <code>sort()</code> method on that response.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685287558526/5f415ecf-e1ad-415e-8fd4-93afd89e7ece.png" alt class="image--center mx-auto" /></p>
+<p>  Now, you can see in the console that, the response result is in ascending order based on the name.</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685287733677/e7c00e71-889f-4252-be48-898ccec91e78.png" alt class="image--center mx-auto" /></p>
+<p>  By default, the ordering of sort() method is ascending and we can make descending order by passing the 2nd param in this method as mentioned below,</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685287899655/4d59d247-a0df-4b9c-9d2a-04d856db0da1.png" alt class="image--center mx-auto" /></p>
+<p>  As we have seen, we need to pass two params in <code>sort()</code> method, 1st one on which param we need to apply sorting logic and in 2nd param, we can pass two values, <code>1 is for ascending order</code> and <code>-1 is for descending order</code>.</p>
+</li>
+<li><h3 id="heading-deletedrop-collection">Delete/Drop Collection</h3>
+<p>  To delete/drop collection we can use <code>drop()</code> method, as mentioned below,</p>
+<p>  <img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685288534535/1b0779ff-fea1-48ae-bb86-7de5f029a82c.png" alt class="image--center mx-auto" /></p>
+<p>  With this method, we can delete/drop collections from the database.</p>
+</li>
+</ul>
+<h1 id="heading-final-code">Final Code</h1>
+<p>After this, all steps of our final Python script are going to look like as mentioned below,</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1685292175548/08693d47-db2f-4d92-a588-e345c65ee8a1.png" alt class="image--center mx-auto" /></p>
+<h1 id="heading-conclusion"><strong>Conclusion</strong></h1>
+<p>Throughout this blog post, we have covered the essential steps to establish a connection, access databases and collections, and perform common database operations using Python and MongoDB. Remember to install the PyMongo library, create a MongoClient object, access databases and collections, and utilize the available methods for inserting, querying, and updating data.</p>
+<p>Happy coding with Python and MongoDB!</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on <a target="_blank" href="https://sahilrajput.hashnode.dev/"><strong>Hashnode</strong></a> and also you can reach me on <a target="_blank" href="https://twitter.com/Its_SR__"><strong>Twitter</strong></a> / <a target="_blank" href="https://github.com/sahilrajput2223"><strong>GitHub</strong></a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/"><strong>LinkedIn</strong></a>.</p>
+]]></content:encoded></item><item><title><![CDATA[Debugging: Tips and Tricks for Effective Problem-Solving]]></title><description><![CDATA[Learn effective debugging techniques and tips for problem-solving in software development. Improve code quality and prevent errors efficiently]]></description><link>https://sahilrajput.hashnode.dev/debugging-tips-and-tricks-for-effective-problem-solving</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/debugging-tips-and-tricks-for-effective-problem-solving</guid><category><![CDATA[DebuggingFeb]]></category><category><![CDATA[debugging]]></category><category><![CDATA[tips]]></category><category><![CDATA[2Articles1Week]]></category><category><![CDATA[ #DebuggingFeb Writeathon]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Mon, 27 Feb 2023 10:22:19 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1677491431161/549d56e1-ec18-4573-8bae-b3b0ffdff9ba.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Debugging is a very important part of software development. Debugging is the process of finding and fixing errors or bugs in the source code of any software.</p>
+<p>When software does not work as expected, computer programmers study the code to determine why any errors occurred. They use debugging tools to run the software in a controlled environment, check the code step by step, and analyze and fix the issue. </p>
+<p>No matter how careful any developer is, bugs can still find their way into code, and it's very essential part to know how to debug effectively.</p>
+<p>In this blog, we will explore what debugging is, some common techniques for debugging, and some tips for effective debugging.</p>
+<h2 id="heading-what-is-debugging">What is Debugging?</h2>
+<p>Debugging is the process of identifying and fixing problems in code. There are many reasons such as syntax errors, logical errors, runtime errors, and so on because of that why bugs can occur. Debugging is essential because errors in code can lead to program crashes, incorrect results, or security vulnerabilities.</p>
+<h2 id="heading-debugging-techniques">Debugging Techniques</h2>
+<p>Here are some common techniques used in debugging:</p>
+<ol>
+<li><p><strong>Code Review</strong>: Code review involves a peer review of code, where other developers can review the code and provide feedback on potential issues. This can help catch errors before they become a problem.</p>
+</li>
+<li><p><strong>Debugging Tools</strong>: Debugging tools such as IDEs (Integrated Development Environment), Debuggers, Profilers, and Loggers are powerful tools that can help identify and fix errors in code. These tools can provide detailed information about the program's behaviour, such as memory usage, CPU usage, and execution time.</p>
+</li>
+<li><p><strong>Print Statements</strong>: This is one of the simplest and most effective ways to debug code. By adding print statements at various points in the code, you can check the values of variables, trace the execution flow, and see where the code is failing.</p>
+</li>
+<li><p><strong>Logging</strong>: Most computer programs record internal data and other critical information like run time and operating system states in log files. Developers study log files to locate and resolve bugs. They also use tools like log analyzers to automate the processing of log files.</p>
+</li>
+</ol>
+<h2 id="heading-tips-for-effective-debugging">Tips for Effective Debugging</h2>
+<p>Here are some tips to help make debugging more effective:</p>
+<ol>
+<li><p><strong>Reproduce the Error</strong>: It's essential to be able to reproduce the error consistently to debug it, this will help to fix bugs effectively. Try to separate the part of the code that is causing the error and make sure you can reproduce the issue in a controlled/stage environment.</p>
+</li>
+<li><p><strong>Break the Code into Smaller Parts</strong>: Breaking the code into smaller parts can make it easier to debug. By isolating specific sections of the code, you can narrow down where the error is occurring and focus on fixing that part of the code.</p>
+</li>
+<li><p><strong>Use Version Control</strong>: Version control systems such as Git can be used to track changes in the code and help identify when a bug was introduced. With the help of these changes, it can be easier to identify where an error occurred and roll back to a previous version of the code if required.</p>
+</li>
+</ol>
+<h2 id="heading-tips-for-preventing-errors">Tips for preventing errors</h2>
+<p>While debugging is an essential part of coding, it is also important to take steps to prevent errors from occurring in the first place. Here are some tips to help you prevent errors:</p>
+<ol>
+<li><p><strong>Plan your code</strong>: Before writing any code, take the time to plan out your program and think about how you will implement it. This can help you identify potential errors and make it easier to write clean, organized code.</p>
+</li>
+<li><p><strong>Use descriptive variable names</strong>: Using descriptive variable names can make your code easier to understand and help prevent errors caused by confusion or ambiguity.</p>
+</li>
+<li><p><strong>Test your code</strong>: Testing your code regularly can help you identify errors early on and prevent them from causing bigger problems later. Use test cases to verify that your code works as expected and catch errors before they become a problem.</p>
+</li>
+<li><p><strong>Document your code</strong>: Writing clear, concise comments in your code can make it easier to understand and maintain. Documenting your code can also help you identify errors by forcing you to think critically about each line of code and what it does.</p>
+</li>
+</ol>
+<h2 id="heading-conclusion">Conclusion</h2>
+<p>Debugging is a crucial part of software development. Effective debugging can help identify and fix errors in code, leading to a more stable and secure application. By using a systematic approach, breaking the code into smaller parts, and using tools such as print statements and debugging tools, developers can debug code more efficiently.</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on <a target="_blank" href="https://sahilrajput.hashnode.dev/"><strong>Hashnode</strong></a> and also you can reach me at <a target="_blank" href="https://twitter.com/Its_SR__"><strong>Twitter</strong></a> / <a target="_blank" href="https://github.com/sahilrajput2223"><strong>GitHub</strong></a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/"><strong>LinkedIn</strong></a>.</p>
+]]></content:encoded></item><item><title><![CDATA[React Lazy Loading]]></title><description><![CDATA[React Lazy Loading optimizes performance by loading essential UI elements first, without extra installations]]></description><link>https://sahilrajput.hashnode.dev/react-lazy-loading</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/react-lazy-loading</guid><category><![CDATA[React]]></category><category><![CDATA[JavaScript]]></category><category><![CDATA[js]]></category><category><![CDATA[lazyload]]></category><category><![CDATA[Performance Optimization]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Wed, 26 Oct 2022 15:45:20 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1666798883924/dmjKB-GrI.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<p>There are so many web applications running right now, which have so many things in single page. </p>
+<p>This type of web applications may contains large amount of contents takes more time to load on screen and create performance issues.</p>
+<h2 id="heading-what-is-lazy-loading">What is lazy loading ?</h2>
+<p>It is an optimization technique which prevents whole application from loading at once. Instead required important UI elements gets render first and less important UI elements will render later as and when required.</p>
+<p>This can be useful when we are dealing with pages/application with large amount of contents which may cause performance related issues.</p>
+<h2 id="heading-what-we-need">What we need ....</h2>
+<p>To implement this technique, we need to things, </p>
+<ul>
+<li><p><strong>lazy()</strong> - This function is going to enable dynamic import as a regular component. This function eliminates the need to use third-party library.</p>
+</li>
+<li><p><strong>Suspense Component</strong> - This component will show fallback contents (ex: Loading...) While waiting for our lazy component to be loaded.</p>
+</li>
+</ul>
+<p>This two things is directly imported from react only, no any extra things required to install in our react app.</p>
+<h2 id="heading-lets-start-coding">Let's Start Coding .....</h2>
+<p>First, Create react project and open in your preferred IDE. For our example,  we are going to work with mainly two files.</p>
+<ul>
+<li><strong>App.js</strong></li>
+</ul>
+<p>In App.js file, you can see, we have use lazy() while importing other component. Also, we have defined that lazy imported component inside the Suspense component with fallback of Loading... text.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1666794471997/cL7BaTj2S.png" alt="image.png" /></p>
+<ul>
+<li><strong>HeavyComponent.js</strong></li>
+</ul>
+<p>in HeavyComponent.js, we have defined just some simple things like one h2 tag only. But, In real cases this kind of file contains so many contents.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1666794737994/TIzQpkAWn.png" alt="image.png" /></p>
+<h2 id="heading-what-it-looks-like-at-the-end">What it looks like at the end ....</h2>
+<p>To show the concept, Have lowered my network speed to Slow 3G from dev tools.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1666795247947/0xIVNTDtP.png" alt="Screenshot (8).png" /></p>
+<ul>
+<li>Without Lazy Loading ...</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1666795601234/_aXXHZmG2.gif" alt="Untitled video - Made with Clipchamp.gif" /></p>
+<ul>
+<li>With Lazy Loading ...</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1666795829999/QIZvbXkl9.gif" alt="Untitled video - Made with Clipchamp (1).gif" /></p>
+<p>As you can see, without lazy loading, When all components is render then we are getting result on screen (UI Generated). But, in case of With lazy loading, first component of <code>Hello World !!</code> is rendered and UI is also generated but till other heavy component is rendered we are seeing fallback details (in our case,<code>Loading ...</code> text, mentioned as fallback option).</p>
+<h2 id="heading-conclusion">Conclusion</h2>
+<p>In today's blog, we talked about React Lazy Loading and created one simple example for the same.</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on <a target="_blank" href="https://sahilrajput.hashnode.dev/">Hashnode</a> and also you can reach me at <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a> / <a target="_blank" href="https://github.com/sahilrajput2223">GitHub</a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a>.</p>
+]]></content:encoded></item><item><title><![CDATA[React Component]]></title><description><![CDATA[Explore React components, including class-based and functional types, with examples. Start building today]]></description><link>https://sahilrajput.hashnode.dev/react-component</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/react-component</guid><category><![CDATA[components]]></category><category><![CDATA[JavaScript]]></category><category><![CDATA[Javascript library]]></category><category><![CDATA[Technical writing ]]></category><category><![CDATA[React]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Wed, 01 Jun 2022 07:57:17 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1654014964524/fKQ3iZk_k.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<p>In this blog, we are going to talk about React Components, component types and how can we create one.  </p>
+<h1 id="heading-overview">Overview</h1>
+<p>To develop any application, any developer spend so much time and write so many lines of code. Earlier, this type of application follows traditional DOM structure and to make any kind of change in this kind of application will take more time as we need to make changes on multiple places.</p>
+<p>To overcome this issue, <code>component-based development</code> was introduced.</p>
+<h1 id="heading-component-based-development">Component-based development</h1>
+<p>In component-based development, entire application is divided into logical parts. This logical parts also knows as component and it can be used in whole application many times as per requirement. Every component have their own structure, API calls, methods, design etc.</p>
+<p>We can say that - Components are like functions that return React element and describe what and how it's going to render on UI.</p>
+<h1 id="heading-types-of-component">Types of Component</h1>
+<p>In React, We have two types of component.</p>
+<ol>
+<li>Class Based Component</li>
+<li>Functional Component</li>
+</ol>
+<h1 id="heading-class-based-component">Class Based Component</h1>
+<p>Class based component are nothing but a simple class which are made of multiple/single functions, which are going to add functionality to the application.</p>
+<p>To create class based component we need to <strong><code>extends  React.Component</code></strong>, with the help of this statement we can inherit component methods form React.Component to our component.</p>
+<p>Also, this class is going to have <strong>render()</strong> function, which is going to return React element to describe UI part.</p>
+<p>Class based component must contain render() method returning JSX.</p>
+<p>Class based component also known as Stateful components because they implement logic and state.</p>
+<h3 id="heading-class-based-component-example">Class Based Component Example</h3>
+<p>In below image, have mentioned basic example</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1654011641792/9xoDHPuEp.png" alt="image.png" /></p>
+<p>As you can see, we have extended React.Component from React and added render() function which is going to return H1 tag to show on display.</p>
+<h1 id="heading-functional-component">Functional Component</h1>
+<p>Functional component is more common component, simple JavaScript function and will see many times while working in React.</p>
+<p>This functions may or may not receive parameter values and return elements to describe UI.</p>
+<p>Functional Component is not going to contain render() method.</p>
+<p>Functional component is also known as Stateless Component as they just receive data and display them in some form, they are mainly responsible for rendering UI. To make this component Stateful, hooks can be easily used. </p>
+<h3 id="heading-functional-component-example">Functional Component Example</h3>
+<p>In below image, have mentioned basic example</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1654013129864/FevRaIMmZ.png" alt="image.png" /></p>
+<p>As you can see, with this logic we can create Functional Component, which is going to return H1 tag to show on display.</p>
+<h1 id="heading-conclusion">Conclusion</h1>
+<p>In today's blog, we talked about React Components, component types and how can we create one. </p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on <a target="_blank" href="https://sahilrajput.hashnode.dev/">Hashnode</a> and also you can reach me at <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a> / <a target="_blank" href="https://github.com/sahilrajput2223">GitHub</a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a>.</p>
+]]></content:encoded></item><item><title><![CDATA[Java -> Spring Boot - Interceptor]]></title><description><![CDATA[Learn how to implement Spring Boot Interceptor for logging and monitoring API requests and responses efficiently]]></description><link>https://sahilrajput.hashnode.dev/java-spring-boot-interceptor</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/java-spring-boot-interceptor</guid><category><![CDATA[Java]]></category><category><![CDATA[APIs]]></category><category><![CDATA[REST API]]></category><category><![CDATA[restful]]></category><category><![CDATA[api]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Fri, 20 May 2022 07:48:54 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1652986983013/6A_aGzwQH.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<p>In my previous blogs, we have seen how to implement APIs using Java Spring boot with MongoDB. Also, we have added pagination for that data too.</p>
+<p>Blog details is as mentioned below,</p>
+<ol>
+<li><a target="_blank" href="https://sahilrajput.hashnode.dev/java-spring-boot-mongodb-crud-apis">Java -&gt; Spring Boot + MongoDB CRUD APIs</a></li>
+<li><a target="_blank" href="https://sahilrajput.hashnode.dev/java-greater-spring-boot-mongodb-api-with-pagination">Java -&gt; Spring Boot + MongoDB API With Pagination</a></li>
+</ol>
+<h1 id="heading-overview">Overview</h1>
+<p>Now, we are going to see the concept of <a target="_blank" href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/HandlerInterceptor.html">Spring Boot - Interceptor</a> and how we can use it with our code.</p>
+<h1 id="heading-what-is-spring-boot-interceptor">What is Spring Boot - Interceptor ?</h1>
+<p>We can say that, spring boot Interceptor concept is similar to Servlet Filter, Spring Boot  Interceptor is only applied to requests which are sending to controller.</p>
+<p>We can use to do such things as writing logs, adding request/response details in database, modifying/updating/adding request or response headers, modifying configuration and much more as per our requirement.   </p>
+<p>In this Blog, we are going to use Spring Boot Interceptor for log writing.</p>
+<h1 id="heading-technology">Technology</h1>
+<ul>
+<li>Java 8</li>
+<li>Spring Boot</li>
+<li>MongoDB</li>
+<li>Maven</li>
+</ul>
+<h1 id="heading-project-structure">Project Structure</h1>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652985809320/qqtnbay7x.png" alt="image.png" /></p>
+<h1 id="heading-create-amp-setup-spring-boot-project">Create &amp; Setup Spring Boot project</h1>
+<p>To create spring boot project we can use <a target="_blank" href="https://start.spring.io/">Spring Online Tool</a> or we can use IDE development tools.</p>
+<h1 id="heading-basic-configuration-for-spring-boot-interceptor">Basic Configuration for Spring Boot Interceptor</h1>
+<p>To work with interceptor, we need to create one <code>@Component</code> class (for us, named: <code>UserInterceptor.java</code>) which is going to implements <code>HandlerInterceptor</code> interface from <code>org.springframework.web.servlet.HandlerInterceptor</code>.</p>
+<p><strong>interceptor/UserInterceptor.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652976181104/BaE35vCn5.png" alt="image.png" /></p>
+<p>Now, we are going to override three methods from <code>HandlerInterceptor</code> interceptor as shown in below code,</p>
+<p><strong>interceptor/UserInterceptor.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652976211080/EAcHM_N-E.png" alt="image.png" /></p>
+<p>Now, we have created our interceptor. But, in order to use this interceptor, firstly we need to register this interceptor in <code>InterceptorRegistry</code> by using <code>WebMvcConfigurer</code>. </p>
+<p>To register interceptor, we have created new <code>Config.java</code> class, which is going to implements <code>WebMvcConfigurer</code>.</p>
+<p>Now, we need to  override <code>addInterceptors()</code> method and register our interceptor as shown in below code,</p>
+<p><strong>config/Config.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652977959665/bblVUjOzp.png" alt="image.png" /></p>
+<p>Till now, we have created User Interceptor, override some methods from <code>HandlerInterceptor</code> interceptor and register that interceptor in <code>InterceptorRegistry</code>.</p>
+<p>So, now one question is what is this specific three overridden methods and how that methods can be useful for us ?</p>
+<h1 id="heading-handlerinterceptor-methods">HandlerInterceptor Methods</h1>
+<p>As we can see, there are total three overridden methods and details as mentioned below.</p>
+<ol>
+<li><p><strong>preHandle()</strong> method - This This is used to perform operations <code>before sending the request to the controller</code>. This method should return true to return the response to the client.</p>
+</li>
+<li><p><strong>postHandle()</strong> method - This is used to perform operations <code>before sending the response to the client</code>.</p>
+</li>
+<li><p><strong>afterCompletion()</strong> method - This is used to perform operations <code>after completing the request and response</code>.</p>
+</li>
+</ol>
+<h1 id="heading-handlerinterceptor-methods-modification-for-log-generation">HandlerInterceptor Methods Modification for Log Generation</h1>
+<p>First, we need to create <code>logger variable to log data</code>, as mentioned below,  </p>
+<p><strong>interceptor/UserInterceptor.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652984600692/jMWQcBfNd.png" alt="image.png" /></p>
+<p>Now, we are going to modify our specific methods to generate logs at specific time.</p>
+<h2 id="heading-prehandle-modification">preHandle() Modification</h2>
+<p>First, we are going to modify <code>preHandle()</code> method to write logs before sending request to the controller.</p>
+<p><strong>interceptor/UserInterceptor.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652978824062/WBIublYWS.png" alt="image.png" /></p>
+<p>We have added, <code>logger.info()</code>  to log Request URL and Request Method details.</p>
+<p>Now, we have created some APIs before (<a target="_blank" href="https://sahilrajput.hashnode.dev/java-spring-boot-mongodb-crud-apis">in this blog</a>). From that APIs, we are going to use some APIs to check our interceptor logic.</p>
+<p>let's say, we have called <code>/api/user/getAllUser</code> API with <code>GET</code> method, at that time out log will be, </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652986063218/RiExJ6pSh.png" alt="image.png" /></p>
+<p>as we can see, we are getting logs with request url and request methods before sending request to the controller.</p>
+<h2 id="heading-posthandle-modification">postHandle() Modification</h2>
+<p>Now, we are going to modify <code>postHandle()</code> method to write logs before sending response to the client.</p>
+<p><strong>interceptor/UserInterceptor.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652981276356/eLmMP71zJ.png" alt="image.png" /></p>
+<p>We have added, <code>logger.info()</code>  to log Request URL and Response status code related details.</p>
+<p>Now, again we are going to call <code>/api/user/getAllUser</code> API with <code>GET</code> method, at that time out log will be, </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652986002020/L3XGnXklt.png" alt="image.png" /></p>
+<p>as we can see, we are getting logs with request url and response status code before sending response to the client.</p>
+<h2 id="heading-aftercompletion-modification">afterCompletion() Modification</h2>
+<p>Now, we are going to modify <code>afterCompletion()</code> method to write logs after completing the request and response.</p>
+<p><strong>interceptor/UserInterceptor.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652982125938/Z9OVyjkCe.png" alt="image.png" /></p>
+<p>We have added, <code>logger.info()</code>  to log Request Object and Response Object details.</p>
+<p>Now, again we are going to call <code>/api/user/getAllUser</code> API with <code>GET</code> method, at that time out log will be, </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652982275703/sctHVYdSp.png" alt="image.png" /></p>
+<p>as we can see, we are getting logs with request object and response object before sending response to the client.</p>
+<h1 id="heading-calculate-api-response-time">Calculate API Response Time</h1>
+<p>Now, let's say we want to log our API response time using interceptor, then </p>
+<p>First, we need to set current time attribute in <code>preHandle</code> with current time value as a <code>startTime</code>.</p>
+<p>Now, we need to get  <code>startTime</code> attribute in <code>afterCompletion()</code> method and need to subtract it from current time (<code>endTime</code>). With this we are able to get API response time.</p>
+<p>Modified <code>UserInterceptor.java</code> file as mentioned below,</p>
+<p><strong>interceptor/UserInterceptor.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652983715112/GdGBOC6z-.png" alt="image.png" /></p>
+<p>Now, again we are going to call <code>/api/user/getAllUser</code> API with <code>GET</code> method, at that time out log will be, </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1652983503334/2FH63j_bj.png" alt="image.png" /></p>
+<p>as we can see, we are getting logs with request object and response object before sending response to the client at that time we are also getting execution/response time in log.</p>
+<h1 id="heading-conclusion">Conclusion</h1>
+<p>In today's blog, we have seen what is Spring Boot - Interceptor and how it can be useful for us.</p>
+<p>We have seen, how we can log data with the help of Spring Boot - Interceptor and also we have seen How can we calculate API response/execution time using it.</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on <a target="_blank" href="https://sahilrajput.hashnode.dev/">Hashnode</a> and also you can reach me at <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a> / <a target="_blank" href="https://github.com/sahilrajput2223">GitHub</a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a>.</p>
+]]></content:encoded></item><item><title><![CDATA[Java --> Spring Boot + MongoDB API With Pagination]]></title><description><![CDATA[Learn to implement Java Spring Boot + MongoDB API with pagination to efficiently manage large datasets]]></description><link>https://sahilrajput.hashnode.dev/java-greater-spring-boot-mongodb-api-with-pagination</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/java-greater-spring-boot-mongodb-api-with-pagination</guid><category><![CDATA[APIs]]></category><category><![CDATA[REST API]]></category><category><![CDATA[Java]]></category><category><![CDATA[Springboot]]></category><category><![CDATA[Spring]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Mon, 28 Mar 2022 18:14:48 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1648490596536/b_fSvpN4U.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<p>In my last blog, we have seen how to develop REST CRUD APIs using Spring Boot and MongoDB. <a target="_blank" href="https://sahilrajput.hashnode.dev/java-spring-boot-mongodb-crud-apis">BLOG LINK</a></p>
+<p>In that blog, we have created some APIs like create, update, delete and get data from database.</p>
+<h1 id="heading-overview">Overview</h1>
+<p>Now consider one scenario, if we have low amount of data then we can fetch all data at the same time we can display that data on UI part. But, if we have large amount of data and if we try to show all that data at same time in UI then it will create mess on UI part. Also, at the same time APIs and database is also going to take little more time to process that data and give response.</p>
+<p>To solve this issue, we can use <code>pagination</code> concept in API.</p>
+<h1 id="heading-what-is-pagination">What Is Pagination ?</h1>
+<p>Pagination is a concept of dividing the results into discrete batches and return a single page at a time as an API response.</p>
+<h1 id="heading-technology">Technology</h1>
+<ul>
+<li>Java 8</li>
+<li>Spring Boot</li>
+<li>MongoDB</li>
+<li>Maven</li>
+</ul>
+<h1 id="heading-project-structure">Project Structure</h1>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1648490209638/j0lpdrpzq.png" alt="carbon.png" /></p>
+<p>Till now, we have created project and some basic APIs developed. If you need to re-visit that topics please follow <a target="_blank" href="https://sahilrajput.hashnode.dev/java-spring-boot-mongodb-crud-apis">this link.</a></p>
+<p>Now, we are going to modify our code and going to add new API endpoint with pagination logic.</p>
+<h1 id="heading-controller-modification">Controller Modification</h1>
+<p>Now, we need to create new API endpoint named <code>/api/user/get</code>.</p>
+<p><strong>controller/UserController.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1648487979289/JkdTx0cGj.png" alt="carbon.png" /></p>
+<p>Here, we have created new <code>GET</code> method endpoint named <code>/api/user/get</code> to handle pagination request.</p>
+<h1 id="heading-service-modification">Service Modification</h1>
+<p>Now, we have created controller endpoint, we need to add respected service layer modification for pagination which is mentioned in below service class code snippet.  </p>
+<p><strong>service/UserService.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1648488204313/JbjbmD96G.png" alt="carbon.png" /></p>
+<p>Here, we are calling <code>findAll()</code> with from JPA Repository with <code>pageable</code> request.</p>
+<p>With the help of pageable we are going to get user data from database with pagination and if we pass different pages and sizes then this pageable request is going to manage and generating response with the help of dynamic page and size.</p>
+<p>To generate user response and add <code>totalCount</code>, <code>totalPage</code>, <code>page</code>, <code>size</code> and list of user we have generated new response class named <code>UserPaginationResponse</code>.</p>
+<h1 id="heading-user-response-class">User Response Class</h1>
+<p>In this class, we are going to set user response with page details and generating API response for consumer.</p>
+<p><strong>model/UserPaginationResponse.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1648488900220/goszgs2sL.png" alt="carbon.png" /></p>
+<h1 id="heading-lets-test">Let's Test</h1>
+<p>Now, run SpringBoot application using with Maven command: <code>mvn spring-boot:run</code>.</p>
+<h4 id="heading-get-all-user-with-pagination">Get All User (With Pagination)</h4>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1648489089022/8YncaJl3l.png" alt="carbon.png" /></p>
+<p>As you can see in above postman image, we can pass page and size details (highlighted in yellow) as per our need to get API response accordingly.</p>
+<p><strong>API Response,</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1648489293764/9h2H0hqwt.png" alt="carbon.png" /></p>
+<p>here in API response, you can see that we have added <code>totalPage</code> and <code>totalCount</code> related details with some other page related details (<code>page - current page</code>, <code>size - current page size</code>). </p>
+<p>So, we can identify that how many times we need to call particular pagination API.</p>
+<h1 id="heading-conclusion">Conclusion</h1>
+<p>In today's blog, we have seen how to develop RESTful API using SpringBoot and MongoDB with the help of Pagination Concept.</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on Hashnode and also on <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a> / <a target="_blank" href="https://github.com/sahilrajput2223">GitHub</a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a> .</p>
+]]></content:encoded></item><item><title><![CDATA[NPM or NPX ???]]></title><description><![CDATA[Learn the difference between NPM and NPX, essential tools for JavaScript package management. Understand how to use them effectively]]></description><link>https://sahilrajput.hashnode.dev/npm-or-npx</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/npm-or-npx</guid><category><![CDATA[Node.js]]></category><category><![CDATA[npm]]></category><category><![CDATA[React]]></category><category><![CDATA[Developer Tools]]></category><category><![CDATA[Frontend Development]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Wed, 29 Dec 2021 01:11:48 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1640718551831/Ssc-z9yEb.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<p>If you are working with JavaScript, you probably heard about  <a target="_blank" href="https://www.npmjs.com/package/npm">NPM</a>  and  <a target="_blank" href="https://www.npmjs.com/package/npx">NPX</a> . You have used this to install something on your JavaScript project.</p>
+<p>In this blog, we are going to see difference between NPM and NPX. Let's understand both of them.</p>
+<p><strong>NPM</strong> (<strong>Node Package Manager</strong>) is a dependency/package manager we get, while we install Node. With the help of NPM we can maintain/manage dependency on both global and local level. Later, NPX tool is bundled with NPM, which is also used for package management. Both NPM and NPX is a dependency/package management tool but they both treat packages differently.</p>
+<h2 id="heading-what-is-npm">What Is NPM ?</h2>
+<p>NPM stands for <strong>N</strong>ode <strong>P</strong>ackage <strong>M</strong>anager. It comes preinstalled with Node JS. It is written entirely in JavaScript. </p>
+<p>NPM manages all the packages and modules for Node js, with the help of NPM command-line client. Any required packages is going to be installed in our application using NPM.  </p>
+<h2 id="heading-what-is-npx">What Is NPX ?</h2>
+<p>NPX is a <strong>N</strong>PM <strong>P</strong>ackage <strong>e</strong>xecutor. NPX is also just an NPM package that could be installed like other NPM packages. Now, NPX is bundled with NPM when you install NPM version 5.2.0 or higher.</p>
+<h2 id="heading-how-npm-treat-node-packages">How NPM treat Node Packages ?</h2>
+<p>NPM sets up packages/modules in such way that Node js can locate the package and manage the dependencies as per the requirement of project.</p>
+<p>If we are using NPM, we have two ways to install packages into our local system.</p>
+<ul>
+<li><p><strong>Locally</strong>: When a package is installed locally, it is installed in <code>./node_modules/.bin/</code> of the local project directory. </p>
+</li>
+<li><p><strong>Globally</strong>: When a package is installed globally, it is installed in user environment path. <code>/usr/local/bin</code> for Linux and <code>AppData%/npm</code> for Windows.</p>
+</li>
+</ul>
+<p>When we install package using NPM, Node js links that particular package either from local or from global path. NPM does not execute the package directly.</p>
+<p>To use and run an NPM installed package, we need to specify the package in the <code>package.json</code> file. The <code>package.json</code> file is created automatically when we initialize our Node js project with <code>npm init -y</code>.</p>
+<p>If we want to execute locally installed package then that package should be mentioned in <code>package.json</code> script block as shown below.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640712609640/OLh8PQpMR.png" alt="carbon (13).png" /></p>
+<p>Now, we can use <code>npm run</code> command to run random package scripts.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640712857775/xFd5SHHY7.png" alt="carbon (14).png" /></p>
+<p>On the other side, we can type the package path in a command-line tool also.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640712993895/mA1JOiesM.png" alt="carbon (15).png" /></p>
+<p>Now, as we can see that just running a package just with plain NPM is quite a bit of long process. This is where NPX comes in use to help us.</p>
+<h2 id="heading-using-npx">Using NPX</h2>
+<p>With NPX, we can run and execute packages without installing them locally or globally. After NPM version 5.2.0, NPX is pre-bundled with NPM.</p>
+<p>When running NPM packages with NPX, if a package is installed, NPX will search for the package binaries on local or global path and then run the package.</p>
+<p>But, if the package is not installed in system, then NPX will not install the package in system. Instead of installing the package, NPX will create temporary cache that will hold particular package binaries. Once, the execution is over NPX will remove this temporary created cache which is holding package binaries for execution.</p>
+<p>Using NPX our globals related to packages stays clean. Also, we can save our disk space and run the package only when it's needed. Also, it gives us the advantage of testing different kinds of package without installing them in our system.</p>
+<p>Let's see some use cases of NPX.</p>
+<p>First, run following command to verify to check you have NPX installed in your system. <code>npx -v</code></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640714277214/_9b4lbPDz.png" alt="Capture.PNG" /></p>
+<p>To execute a package with NPX, we need to use below command.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640714459143/P-XmhsEDb.png" alt="carbon (16).png" /></p>
+<p>Let's see one example where package is not installed as locally or globally in our system.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640714793237/3jo8j9n1m.png" alt="Capture.PNG" /></p>
+<h2 id="heading-why-npx-over-npm-scripts">Why NPX over NPM scripts?</h2>
+<ul>
+<li><p>No need to edit the <code>package.json</code> file with <code>node_modules</code> paths.</p>
+</li>
+<li><p>You can directly execute the tool from the command line.</p>
+</li>
+</ul>
+<h2 id="heading-test-different-package-versions-using-npx">Test different package versions using NPX</h2>
+<p>With the help of NPX, we can easily test different versions of a package or modules very easily.</p>
+<p>Here, we are going to test this as installing the create-react-app package and test out an upcoming version in local.</p>
+<p>We need to run <code>npm v create-react-app</code> command. After running this command, we can see some <code>dist-tags</code> at the end of output. Using this dist-tags we can specify particular version number to create app.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640715825327/EoDheF0JRz.png" alt="Capture (1).png" /></p>
+<p>Let’s use NPX to try out the next dist tag of create-react-app which will create the react app in defined ReactApp folder,</p>
+<p>Run below command for the same:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640716228979/5H80QnFxv.png" alt="carbon (18).png" /></p>
+<p>Using this method we can test different package versions using NPX.</p>
+<h2 id="heading-conclusion">Conclusion</h2>
+<p>NPX helps us to avoid version and dependency management related issues. Also with NPX we can directly run particular package without installing them for our testing. Using this method, our global path related to NPM stays clear and also we can save disk space using this.</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on Hashnode and also on  <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a>  /  <a target="_blank" href="https://github.com/sahilrajput2223">GitHub</a>  /  <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn </a> . </p>
+]]></content:encoded></item><item><title><![CDATA[Java -> Spring Boot + MongoDB CRUD APIs]]></title><description><![CDATA[Learn how to build REST CRUD APIs using Java, Spring Boot, and MongoDB, with step-by-step instructions and code examples]]></description><link>https://sahilrajput.hashnode.dev/java-spring-boot-mongodb-crud-apis</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/java-spring-boot-mongodb-crud-apis</guid><category><![CDATA[Java]]></category><category><![CDATA[APIs]]></category><category><![CDATA[Web API]]></category><category><![CDATA[API basics ]]></category><category><![CDATA[REST API]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Mon, 27 Dec 2021 05:34:35 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1640540674802/wWcJh8Ngu.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<p>During this time, so many peoples creating APIs and at the same time so many peoples using that APIs on daily basic.</p>
+<h2 id="heading-overview">Overview</h2>
+<p>Today, in this blog we are going to see how to develop REST CRUD APIs using Spring Boot and MongoDB.</p>
+<p>We are going to create below mention APIs (methods, urls and action defined in below table)</p>
+<table> 
+<tr>
+<th>Method</th>
+<th>Urls</th>
+<th>Action</th>
+</tr>
+
+<tr>
+<td>POST</td>
+<td>/api/user/create</td>
+<td>Create New User</td>
+</tr>
+
+<tr>
+<td>GET</td>
+<td>/api/user/getAllUser</td>
+<td>Get All Users</td>
+</tr>
+
+<tr>
+<td>GET</td>
+<td>/api/user/getUser?id=</td>
+<td>Get User By ID</td>
+</tr>
+
+<tr>
+<td>PUT</td>
+<td>/api/user/update</td>
+<td>Update User By ID</td>
+</tr>
+
+<tr>
+<td>DELETE</td>
+<td>/api/user/deleteUser?id=</td>
+<td>Delete User By ID</td>
+</tr>
+
+<tr>
+<td>DELETE</td>
+<td>/api/user/deleteAllUser</td>
+<td>Delete All Users</td>
+</tr>
+</table>
+
+<h2 id="heading-technology">Technology</h2>
+<ul>
+<li>Java 8</li>
+<li>Spring Boot </li>
+<li>MongoDB</li>
+<li>Maven </li>
+</ul>
+<h2 id="heading-project-structure">Project Structure</h2>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640526914065/WUeA8lOZM.png" alt="Capture.PNG" /></p>
+<ul>
+<li><code>User</code> data model class is same as Entity and table User.</li>
+<li><code>UserResponse</code> class is we are using to create API json response format.</li>
+<li><code>UserRepository</code> is an interface that extends MongoRepository for CRUD methods of MongoDB database. This interface is autowired in Service class, according to CRUD methods.</li>
+<li><code>UserService</code> is a class in which <code>UserRepository</code> CRUD methods is used to interact with database and this service class is autowired in <code>UserController</code> class.</li>
+<li><code>UserController</code> class is a RestController, which has all the required RESTful method mapping.</li>
+<li>Configuration related to MongoDB is in <code>application.properties</code>.</li>
+</ul>
+<h2 id="heading-create-amp-setup-spring-boot-project">Create &amp; Setup Spring Boot project</h2>
+<p>To create spring boot project we can use <a target="_blank" href="https://start.spring.io/">Spring Online Tool</a> or we can use IDE development tools.</p>
+<p>Now, add below mentioned dependency in <code>pom.xml</code> file</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1639902778073/nGpHAgNdr.png" alt="carbon.png" /></p>
+<p>Now, using this dependency we are able to interact with MongoDB. But, First we need to define user/database and port number to connect with MongoDB.</p>
+<h2 id="heading-configure-mongodb-with-spring-boot">Configure MongoDB with Spring Boot</h2>
+<p>To configure, we need to add/define user/database and port in <code>application.properties</code> file under <code>src/main/resource</code> folder.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1639903348518/K-qkS-00T.png" alt="carbon (1).png" /></p>
+<h2 id="heading-define-data-model">Define Data Model</h2>
+<p>We are going to use Id, userName, userEmail, userPhone fields in our data model named User.</p>
+<p><strong>model/User.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640527816093/EmtHJlmbaxk.png" alt="carbon.png" /></p>
+<p>here, <code>@Document</code> annotation helps us to define collection name as <code>user</code> and <code>@id</code> annotation helps use to generate id column as unique.</p>
+<h2 id="heading-create-repository-to-interact-with-mongodb">Create Repository to interact with MongoDB</h2>
+<p>In repository package, create UserRepository interface that extends MongoRepository.</p>
+<p><strong>repository/UserRepository.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640532240653/Rhr7YOa_v.png" alt="carbon (3).png" /></p>
+<p>Now, using this interface we can use MongoRepository's methods like save(), findById(), findAll(), deleteById(), deleteAll() etc.</p>
+<p>Also, we can define our own methods in this interface to interact with database.</p>
+<h2 id="heading-create-service-to-interact-with-repository-interface">Create Service to interact with Repository interface</h2>
+<p>In service package, create UserService class. In that class we are going to auto-wire UserRepository to use methods from that interface.</p>
+<p><strong>service/UserService.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640534187209/A-iuVdbFd.png" alt="carbon (4).png" /></p>
+<p>In this service class we have created some methods to interact with <code>UserRepository</code>.</p>
+<p>Now, we are going to auto-wire this class in controller so we can use this methods as per our need in REST services.</p>
+<h2 id="heading-create-spring-rest-apis-controller">Create Spring REST APIs controller</h2>
+<p>Now, we need to create basic API controller, after that we are going to add logic in each and every API endpoint.</p>
+<p><strong>controller/UserController.java</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640534532183/Zp_pY8K5H.png" alt="carbon (5).png" /></p>
+<p>Here, we have created some RESTful APIs to work with MongoDB.</p>
+<h3 id="heading-create-user">Create User</h3>
+<p>To handle <code>POST</code> <code>HTTP</code> request we are using <code>@PostMapping</code>.</p>
+<p>To create new user we need to call API (<code>/api/user/create</code>) using <code>POST</code> method with required json data. Internally, we are calling <code>MongoRepository.save()</code> method to create new user.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640534839125/vpwlX6QhR.png" alt="carbon (6).png" /></p>
+<h3 id="heading-update-user">Update User</h3>
+<p>To handle <code>PUT</code> <code>HTTP</code> request we are using <code>@PutMapping</code>.</p>
+<p>To update user we need to call API (<code>/api/user/update</code>) using <code>PUT</code> method with required json data including id. Here also, internally we are calling <code>MongoRepository.save()</code> method to update user information.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640535198569/lAkG8JGFW.png" alt="carbon (8).png" /></p>
+<h3 id="heading-get-user-details">Get User Details</h3>
+<p>To handle <code>GET</code> <code>HTTP</code> request we are using <code>@GetMapping</code>.</p>
+<p>To get user details we are going to follow to methods. </p>
+<h4 id="heading-get-all-user">Get All User</h4>
+<p>To get all user details, we need to call API (<code>/api/user/getAllUser</code>) using <code>GET</code> method.
+Internally, we are calling <code>MongoRepository.findAll()</code> method.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640535684497/MjAJn6nRr.png" alt="carbon (9).png" /></p>
+<h4 id="heading-get-user-by-id">Get User By Id</h4>
+<p>To get user details by id, we need to call API (<code>/api/user/getUser</code>) using <code>GET</code> method with <code>id</code> as a query parameter.
+Internally, we are calling <code>MongoRepository.findById()</code> method.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640535888090/Toi2_hWpK.png" alt="carbon (10).png" /></p>
+<h3 id="heading-delete-user-details">Delete User Details</h3>
+<p>To handle <code>DELETE</code> <code>HTTP</code> request we are using <code>@DeleteMapping</code>.</p>
+<p>To delete user details we are going to follow to methods. </p>
+<h4 id="heading-delete-all-user">Delete All User</h4>
+<p>To delete all user details, we need to call API (<code>/api/user/deleteAllUser</code>) using <code>DELETE</code> method.
+Internally, we are calling <code>MongoRepository.deleteAll()</code> method.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640536047764/hfG5EP9J4.png" alt="carbon (11).png" /></p>
+<h4 id="heading-delete-user-by-id">Delete User By Id</h4>
+<p>To delete user details by id, we need to call API (<code>/api/user/deleteUser</code>) using <code>DELETE</code> method with <code>id</code> as a query parameter.
+Internally, we are calling <code>MongoRepository.deleteById()</code> method.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640536148173/s8E8jEe5M.png" alt="carbon (12).png" /></p>
+<h2 id="heading-lets-test">Let's Test</h2>
+<p>Now, run SpringBoot application using with Maven command: <code>mvn spring-boot:run</code>.</p>
+<h4 id="heading-create-users">Create Users</h4>
+<p>Let's Create Some Users:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640537392478/6KS6ZNFUV.png" alt="Capture.PNG" /></p>
+<p>Now, Check MongoDB Database:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640537551308/SeEgc1Gk0.png" alt="Capture.PNG" /></p>
+<h4 id="heading-update-user-1">Update User</h4>
+<p>Let's update user having id: 61c89d6e193b73734f7cec9d</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640537714471/vuG2TeV_q.png" alt="Capture.PNG" /></p>
+<p>Now, Check MongoDB Database:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640537770771/wOCxFj7DT.png" alt="Capture.PNG" /></p>
+<h4 id="heading-get-all-users">Get All Users</h4>
+<p>Let's get all user data:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640537910419/vjnR6mY2A.png" alt="Capture.PNG" /></p>
+<h4 id="heading-get-user-details-by-id">Get User Details By Id</h4>
+<p>Let's get user data having id: 61c89d84193b73734f7cec9e</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640538005346/VIDvjMxXd.png" alt="Capture.PNG" /></p>
+<h4 id="heading-delete-user-details-by-id">Delete User Details By Id</h4>
+<p>Let's delete user data having id: 61c89cf0193b73734f7cec9c</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640538092073/872jh8BIZ.png" alt="Capture.PNG" /></p>
+<p>Now, Check MongoDB Database:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640538150531/4k2j4rxKB.png" alt="Capture.PNG" /></p>
+<h4 id="heading-delete-all-users">Delete All Users</h4>
+<p>Let's delete all user data:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640538247390/OiJf886vO.png" alt="Capture.PNG" /></p>
+<p>Now, Check MongoDB Database:</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1640538316034/kjNoWeuVU.png" alt="Capture.PNG" /></p>
+<h2 id="heading-conclusion">Conclusion</h2>
+<p>In today's blog, we have seen how to develop RESTful APIs using SpringBoot and MongoDB.</p>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on Hashnode and also on  <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a>  /  <a target="_blank" href="https://github.com/sahilrajput2223">GitHub </a> /  <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a> .</p>
+]]></content:encoded></item><item><title><![CDATA[Introduction of JavaDoc]]></title><description><![CDATA[Learn about JavaDoc, a tool for generating documentation from comments in Java source code. Improve code readability and maintainability effortlessly]]></description><link>https://sahilrajput.hashnode.dev/introduction-to-javadoc</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/introduction-to-javadoc</guid><category><![CDATA[Java]]></category><category><![CDATA[documentation]]></category><category><![CDATA[Developer Tools]]></category><category><![CDATA[Developer Blogging]]></category><category><![CDATA[dev tools]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Mon, 29 Nov 2021 12:00:13 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1638187103079/ipZrtIj6X.png" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !!</p>
+<p>Almost all developers have a better practices to write good comments and understandable variable/method/class name according to code style in order to write clean source code.</p>
+<p>For each and every source code developer needs to write documentation so any other developer can understand and use/manage that source code further.</p>
+<p>What if I told you that, there is one tool which is generating documentation for source code using comments present in the source code !! - Sounds great right ?</p>
+<p>We can use  <a target="_blank" href="https://docs.oracle.com/javase/8/docs/technotes/tools/windows/javadoc.html">JavaDoc</a> tool to generate documentation from comments present in Java source code. Fortunately, all modern version of the Java JDK provide the JavaDoc tool. So, we don't have to install manually.</p>
+<h1 id="heading-java-comments">Java Comments</h1>
+<p>Let's start with comments in Java.</p>
+<ul>
+<li>Single Line Comment in Java</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638167565493/hfBZW2BaT.png" alt="carbon.png" /></p>
+<ul>
+<li>Multi-Line Comment in Java</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638167646488/bgMjlpsLY.png" alt="carbon (1).png" /></p>
+<ul>
+<li>JavaDoc Comments in Java</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638167874581/_Bo_31E76.png" alt="carbon (2).png" /></p>
+<p>Keep in mind, JavaDoc comments looks very similar to normal multi-line comment, but main difference is extra asterisk (*) at the starting of comment. Also, JavaDoc comments may contain HTML tags as well.</p>
+<h1 id="heading-javadoc-comment-format">JavaDoc Comment Format</h1>
+<p>JavaDoc comment can be placed above any class, field or method which we want to document.</p>
+<p>These comments are made up of two section,</p>
+<ol>
+<li>Description of comment</li>
+<li>Specific meta-data using standalone block tags marked with <code>@</code> symbol </li>
+</ol>
+<p>Standalone tags can be added after the description with the help of <code>@</code> at starting of line. Inline tags can be added anywhere and it's surrounded with <code>{}</code> <code>curly brackets</code>.</p>
+<p>We are going to see some of the common block tags for JavaDoc. For more details please visit this  <a target="_blank" href="https://docs.oracle.com/javase/8/docs/technotes/tools/windows/javadoc.html">link</a>.</p>
+<h1 id="heading-javadoc-comments-at-class-level">JavaDoc Comments at Class Level</h1>
+<p>To write/understand JavaDoc comments on Class level, please consider below mention example.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638172445399/e_HnRBTs_e.png" alt="carbon (4).png" /></p>
+<p>As you can see in example, we have given short description first. After description we have used some block tags to add documentation meta-data.</p>
+<ul>
+<li><p><code>{@link}</code> - Provides an inline link to a particular part of our source code</p>
+</li>
+<li><p><code>@author</code> - Name of the author who created particular class, method or field that is commented</p>
+</li>
+<li><p><code>@version</code> - Indicated the source code version number</p>
+</li>
+<li><p><code>@since</code> - Indicated the version number with which particular class, method or field was added</p>
+</li>
+</ul>
+<h1 id="heading-javadoc-comments-at-field-level">JavaDoc Comments at Field Level</h1>
+<p>We can use a short description without any block tags as shown in below example for any field.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638174285672/0jRQo_eY5.png" alt="carbon (5).png" /></p>
+<h1 id="heading-javadoc-comments-at-method-level">JavaDoc Comments at Method Level</h1>
+<p>Any method can contain multiple type of JavaDoc block tags. To understand JavaDoc comments at method level please consider below mention example.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638175434804/MJirsJYVb.png" alt="carbon (6).png" /></p>
+<p>The greetingsJarvis method contains both a description and more then one standalone block tags. Also we have used some HTML tags to write comments.</p>
+<p>As you can see in above example, we have used some common block tags describe below</p>
+<ul>
+<li><p><code>@param</code> - Provides useful description about method's parameter</p>
+</li>
+<li><p><code>@see</code> - Provides generated link reference</p>
+</li>
+<li><p><code>@return</code> - Provides a description of what a method is going to return </p>
+</li>
+<li><p><code>@author</code> - Name of the author who created particular class, method or field that is commented</p>
+</li>
+<li><p><code>@version</code> - Indicated the source code version number</p>
+</li>
+<li><p><code>@since</code> - Indicated the version number with which particular class, method or field was added</p>
+</li>
+</ul>
+<h1 id="heading-javadoc-generation-using-cli">JavaDoc Generation using CLI</h1>
+<p>JavaDoc command line tool is very easy to use. We need to use below mention command to generate documentation using JavaDoc.</p>
+<blockquote>
+<p>javadoc -version -author -d doc *.java</p>
+</blockquote>
+<p>This command is used when you have more then one separate java file. Here, <code>-d</code> flag is going to generate new folder named <code>doc</code> if doc folder is not there. Our generated HTML document is going to store in that particular folder. Also, we have used <code>-version</code> and <code>-author</code> flag respectively to add version and author related information in our documentation. </p>
+<blockquote>
+<p>javadoc -d doc src\*</p>
+</blockquote>
+<p>This command is used when we need to specify particular package to generate JavaDoc documentation.</p>
+<h1 id="heading-javadoc-complete-example">JavaDoc Complete Example</h1>
+<p>In this section we are going to see complete example of using JavaDoc.</p>
+<p>Have created one folder called JavaDocEx. In that folder I have created two files named <em>JavaDocExample.java</em> and <em>User.java</em>.</p>
+<h2 id="heading-javadocexamplejava">JavaDocExample.java</h2>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638182594635/nr_l7inKj.png" alt="carbon (7).png" /></p>
+<h2 id="heading-userjava">User.java</h2>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638182670005/IR3_XFhMA.png" alt="carbon (8).png" /></p>
+<p>As you can see in above both files, we have added particular JavaDoc comments on particular class, methods and fields.</p>
+<p>Now, we are going to generate documentation using JavaDoc command. Please consider below mention image for JavaDoc command execution.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638182967444/VOyQ1x77Y.png" alt="Capture.PNG" /></p>
+<p>As you can see, after running command particular documentation related files is generated in doc folder which we have mentioned in command for saving document related HTML files.</p>
+<h2 id="heading-source-code-output-view-as-html">Source code Output View as HTML</h2>
+<p>If you open HTML files in browser, you can see source code documentation.</p>
+<h4 id="heading-all-classes">All Classes</h4>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638183350782/w4woYq0K-.png" alt="Capture.PNG" /></p>
+<h4 id="heading-javadocexamplejava-documentation">JavaDocExample.java Documentation</h4>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638183426723/C6zaOnc9d.png" alt="Capture.PNG" /></p>
+<h4 id="heading-userjava-documentation">User.java Documentation</h4>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638183520531/nNCYY58K3.png" alt="Capture.PNG" /></p>
+<h4 id="heading-hierarchy-for-all-package">Hierarchy for all Package</h4>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1638183632471/xPyfLk2OG.png" alt="Capture.PNG" /></p>
+<h1 id="heading-conclusion">Conclusion</h1>
+<p>Thank you for reading, I hope you found this article useful.</p>
+<p>If you enjoyed reading, please consider following me here on Hashnode and also on  <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a>  /  <a target="_blank" href="https://github.com/sahilrajput2223">Github</a>  /  <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a>.</p>
+]]></content:encoded></item><item><title><![CDATA[Digital Clock Using JavaScript]]></title><description><![CDATA[Learn how to create a Digital Clock using JavaScript with AM/PM logic in this tutorial. Basic HTML, CSS, and JavaScript knowledge required]]></description><link>https://sahilrajput.hashnode.dev/digital-clock-using-javascript</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/digital-clock-using-javascript</guid><category><![CDATA[JavaScript]]></category><category><![CDATA[Web Development]]></category><category><![CDATA[HTML5]]></category><category><![CDATA[CSS]]></category><category><![CDATA[javascript framework]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Wed, 11 Aug 2021 05:10:54 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1628606298628/ZqFc9tFnq.jpeg" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World,</p>
+<p>In this article, we will see how we can develop Digital Clock using JavaScript. We are going to see how can we set Hours, Minutes and Seconds with AM/PM logic in html page using JavaScript.</p>
+<p>Let's get started,</p>
+<h2 id="heading-prerequisite">Prerequisite</h2>
+<ul>
+<li><p>Basic knowledge of HTML</p>
+</li>
+<li><p>Basic knowledge of CSS</p>
+</li>
+<li><p>Basic knowledge of JavaScript</p>
+</li>
+</ul>
+<h2 id="heading-time-to-code">Time to code!</h2>
+<p>To create digital clock, we need to create three files. One is <strong>HTML</strong>(DigitalClock.html), second is <strong>CSS</strong>(DigitalClock.css) and third one is <strong>JavaScript</strong>(DigitalClock.js) file.</p>
+<h2 id="heading-html-code">HTML code</h2>
+<p>DigitalClock.html</p>
+<pre><code class="lang-plaintext">&lt;!DOCTYPE html&gt; 
+&lt;html&gt;
+    &lt;head&gt;
+        &lt;meta  charset="UTF-8"&gt;
+        &lt;meta http-equiv="X-UA-Compatible" content="IE=ed"&gt;
+        &lt;title&gt;Digital Clock&lt;/title&gt;
+        &lt;!--to link external css file--&gt;
+        &lt;link rel="stylesheet" href="DigitalClock.css"&gt;
+    &lt;/head&gt;
+    &lt;body&gt;
+        &lt;!--to show time --&gt;
+        &lt;div id="DigitalClock"&gt;
+        &lt;/div&gt;
+        &lt;!--to link external JavaScript file--&gt;
+        &lt;script src="DigitalClock.js"&gt;&lt;/script&gt;
+    &lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+<h2 id="heading-css-code">CSS code</h2>
+<p>DigitalClock.css</p>
+<pre><code class="lang-plaintext">body{
+    font-family:  sans-serif;
+    background-image: linear-gradient(45deg, #5a6168, #345264);
+    padding: 0;
+    min-height: 100vh;
+    margin: 0;
+    position: relative;
+}
+
+#DigitalClock{
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%,-50%);
+    color: #00f5f5;
+    font-size: 7em;
+    background-color: transparent;
+    font-family: Arial;
+    word-break: none;
+    padding: 20px auto;
+    text-shadow: 0px 0px 50px;
+}
+</code></pre>
+<h2 id="heading-javascript-code">JavaScript code</h2>
+<p>This is the main section for our digital clock.</p>
+<p>For, JavaScript file code we will step by step.</p>
+<p><strong>Step 1</strong>:- Create one function <code>showTime()</code>.</p>
+<pre><code class="lang-plaintext">function showTime()
+{
+  /*code to update time*/
+}
+</code></pre>
+<p><strong>Step 2</strong>:- Inside <code>showTime()</code> function, create a object of Date class. With the help of ate class object we can get current time data like Hour, Minutes, Second etc.</p>
+<pre><code class="lang-plaintext">
+function showTime(){
+
+    /*creating object of Date class*/
+    var date = new Date();
+
+    /*to fetch current hours*/
+    var hour = date.getHours();
+
+    /*to fetch current minutes*/
+    var minute = date.getMinutes();
+
+    /*to fetch current seconds*/
+    var secound = date.getSeconds();
+}
+</code></pre>
+<p><strong>Step 3</strong>:- The Date object works on <code>24-Hours</code> format, so we have to convert it in <code>12-Hours</code> format and also according to that AM/PM is going to change.</p>
+<pre><code class="lang-plaintext">    var AM_PM = "AM";
+
+    if(hour == 12){
+        AM_PM = "PM";
+    }
+
+    if(hour == 0){
+        hour  = 12;
+        AM_PM = "AM";
+    }
+
+    if(hour &gt; 12){
+        hour  -= 12;
+        AM_PM = "PM";
+    }
+</code></pre>
+<p><strong>Step 4</strong>:- Retrieved Hours, Minutes and Seconds is in 2-Digit. But, it will display as 1-Digit in case of less then 10. We need to add 0 before data so it will show as 2-Digit format.</p>
+<pre><code class="lang-plaintext">    hour = hour  &lt; 10 ? "0" + hour : hour;
+    minute = minute &lt; 10 ? "0" + minute : minute;
+    secound = secound &lt; 10 ? "0" + secound : secound;
+</code></pre>
+<p><strong>Step 5</strong>:- Now, our time created with 2-Digit format, we need to create time string which is going to display. To do that we need to use <code>string concatenation</code>. Also, at last we are adding AM/PM accordingly.</p>
+<pre><code class="lang-plaintext">    var time = hour + ":" + minute  + ":" + secound + " " + AM_PM;
+</code></pre>
+<p><strong>Step 6</strong>:- Now our time string is ready. We need to show this in <code>div</code> which is we made in <code>html</code> file. For that, we need to obtain the <code>div</code> using <code>document.getElementById</code> method and add our time string as a content of div using <code>innerHTML</code> property.</p>
+<pre><code class="lang-plaintext">    document.getElementById("DigitalClock").innerHTML = time;
+</code></pre>
+<p><strong>Step 7</strong>:- We have created showTime(), but we have to call this function after every one second. For that we are going to us <code>setTimeout()</code>.</p>
+<pre><code class="lang-plaintext">    setTimeout(showTime, 1000);
+</code></pre>
+<p>After every 1 second setTimeOut() is going to call showTime() and it will update time on our html page.</p>
+<p><strong>Step 8</strong>:- We need to call showTime() at the end of showTime function, so it will call while reloading page and it will initiate the digital clock.</p>
+<pre><code class="lang-plaintext">    showTime();
+</code></pre>
+<h2 id="heading-complete-javascript-code">Complete JavaScript Code</h2>
+<p>DigitalClock.js</p>
+<pre><code class="lang-plaintext">function showTime(){
+    /*creating object of Date class*/
+    var date = new Date();
+    /*to fetch current hours*/
+    var hour = date.getHours();
+    /*to fetch current minutes*/
+    var minute = date.getMinutes();
+    /*to fetch current seconds*/
+    var seconds= date.getSeconds();
+    var AM_PM = "AM";
+    if(hour  == 12){
+        AM_PM = "PM";
+    } 
+    if(hour  == 0){
+        hour  = 12;
+        AM_PM = "AM";
+    } 
+    if(hour  &gt; 12){
+        hour  -= 12;
+        AM_PM = "PM";
+    }  
+    hour = hour  &lt; 10 ? "0" + hour : hour;
+    minute = minute &lt; 10 ? "0" + minute : minute;
+    secound = secound &lt; 10 ? "0" + secound : secound;
+    var time = hour + ":" + minute  + ":" + secound + " " + AM_PM;
+
+    document.getElementById("DigitalClock").innerHTML = time;
+    setTimeout(showTime, 1000);
+}   
+
+showTime();
+</code></pre>
+<p>Great, we have created Digital Clock using JavaScript. It will look something like this!.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1628601675300/Hoe850oZK.png" alt="image.png" /></p>
+<p>Thank you for reading, You can connect me on <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a> / <a target="_blank" href="https://github.com/sahilrajput2223">Github</a> .</p>
+]]></content:encoded></item><item><title><![CDATA[Getting Started with Git]]></title><description><![CDATA[Learn the basics of Git, a version control system, including commands like git add, commit, and push. Start managing your source code efficiently]]></description><link>https://sahilrajput.hashnode.dev/getting-started-with-git</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/getting-started-with-git</guid><category><![CDATA[GitHub]]></category><category><![CDATA[Git]]></category><category><![CDATA[version control]]></category><category><![CDATA[coding]]></category><category><![CDATA[Programming Blogs]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Tue, 11 May 2021 13:53:28 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1620741123252/aLCz3Fby-.jpeg" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !</p>
+<p>Almost all developer now using <a target="_blank" href="https://en.wikipedia.org/wiki/Version_control">Version Control</a>  to manage there source code.</p>
+<blockquote>
+<p>Version control, also known as source control, is the practice of tracking and managing changes to software code.</p>
+</blockquote>
+<h3 id="heading-benefits-of-using-version-control">Benefits of using version control</h3>
+<ul>
+<li><p>it manages a collection of changing and improving files.</p>
+</li>
+<li><p>complete history of project is tracked and available at any time.</p>
+</li>
+<li><p>helpful to collaborate in same project for all team members.</p>
+</li>
+<li><p>we can also easily test, fix or undo ideas and changes.</p>
+</li>
+</ul>
+<p>To get started with version control, you need to download and install git in your system. you can download git from  <a target="_blank" href="https://git-scm.com/">this link</a>.</p>
+<h3 id="heading-git">Git</h3>
+<p>Git is  <a target="_blank" href="https://en.wikipedia.org/wiki/Distributed_version_control">Distributed Version Control System</a> .</p>
+<blockquote>
+<p>Distributed Version Control System is a type of version control where the complete source code (codebase) including its full version history is available on every developer's computer.</p>
+</blockquote>
+<h4 id="heading-there-is-mainly-three-characteristics-of-dvcsdistributed-version-control-system">There is mainly three characteristics of DVCS(Distributed Version Control System)</h4>
+<ol>
+<li>Each user has a local project history (repository).</li>
+<li>User can work offline. </li>
+<li>Can easily synchronize repository. </li>
+</ol>
+<h4 id="heading-before-getting-started-with-git-there-is-some-terminologies-that-we-need-to-understand">Before getting started with git, there is some terminologies that we need to understand.</h4>
+<ul>
+<li><p><strong>Repository(Repo)</strong> : A repository is a directory which contains your project work, as well as a few files which are used to communicate with Git. Repositories can exist either locally on your computer or as a remote copy on another computer.</p>
+</li>
+<li><p><strong>Local repository</strong> : Local repository contains all of the commits that have been made for the projects in offline.</p>
+</li>
+<li><p><strong>Remote repository</strong> : Remote repository usually located in a data center or cloud. This repo also contains all the commits of the project but in case of remote repo, commits are in online mode. This repo considered as a source of truth or official state of project. </p>
+</li>
+<li><p><strong>Commits</strong> : A repository is made from commits. During commit, we save our project files or codes on particular moments and push to the repo. It's like checkpoint in gaming, which we can visit any time. Also, commits represents the version history of the project.</p>
+</li>
+<li><p><strong>Working Directory</strong> : The Working Directory is the files that we see in our computer's file system.</p>
+</li>
+<li><p><strong>Staging area/index</strong> : files that are planned for next commit.</p>
+</li>
+<li><p><strong>Checkout</strong> : A checkout is when content in the repository has been copied to the Working Directory according to branch.</p>
+</li>
+<li><p><strong>Branch</strong> : It's a new line of development, which is completely separate from main line of development.</p>
+</li>
+</ul>
+<p>This are some basic terms we should know before getting started with git.</p>
+<p>Once, you download git and installed in your system you can open git bash terminal (which shows in below image)</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620706500013/rf4LpRcu4.png" alt="Capture.PNG" /></p>
+<p>Now, to use git we are going to use some commands. Which is helpful to configure git details, also maintaining repos, creating commits, push and pull source code etc.</p>
+<p><strong>git --version</strong> : we can use this command to verify git version. for ex: <code>git --version</code></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620711177322/awQ_O4rWT.png" alt="Capture.PNG" /></p>
+<p><strong>git help cmd</strong> : we can use this command to get help for particular command in our default browser. for ex: <code>git help push</code></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620711275558/z3UcLsbi4.png" alt="Capture.PNG" /></p>
+<p><strong>git cmd -h</strong> : we can use this command to get help for particular command in cmd (terminal). for ex: <code>git  push -h</code></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620711353595/djvi_BNMz.png" alt="Capture.PNG" /></p>
+<p><strong>git config --global user.name "YOUR NAME"</strong> : we can use this command to set default global username in our system which is going to display as author username in every commit. for ex: <code>git config --global user.name "Sahil Rajput"</code> </p>
+<p><strong>git config --global user.email "YOUR EMAIL"</strong> : we can use this command to set default global email in our system which is going to display as author email in every commit. for ex: <code>git config --global user.email "rajputsahil.2204@gmail.com"</code>    </p>
+<p><strong>git config user.name</strong> : we can use this command to see username for our system. for ex: <code>git config user.name</code> </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620711487615/gL5TIz6sk.png" alt="Capture.PNG" /></p>
+<p><strong>git config user.email</strong> : we can use this command to see email for our system. for ex: <code>git config user.email</code> </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620711638876/FucRBuvOj.png" alt="Capture.PNG" /></p>
+<h4 id="heading-now-lets-get-started-with-one-example-and-learn-about-some-more-commands-in-git">Now, let's get started with one example and learn about some more commands in git.</h4>
+<p>For this example, I'm going to use one of my git repo Located on  <a target="_blank" href="https://github.com/sahilrajput2223/git-test">this link</a>. </p>
+<p><strong>Note:</strong> If you don't have GitHub account, then you can create from  <a target="_blank" href="http://github.com/">this link</a> .</p>
+<h3 id="heading-git-clone"><strong>git clone</strong></h3>
+<p>Using this command we can clone (make copy) of our remote repo in our system as a local repo.
+   for ex: <code>git clone https://github.com/sahilrajput2223/git-test.git</code></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620710978374/4xQ49XwBC.png" alt="Capture.PNG" /></p>
+<p>We can get clone URL from remote repo as shown in above image.</p>
+<p>To clone remote repo into our system, we are going to use git clone command as shown in below image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620712124863/lpr12Rvhw.png" alt="Capture.PNG" /></p>
+<p>Now, you can check that whole working tree (file structure) for that remote repo is created in your system. </p>
+<p>Now, let's create one basic notepad file named <code>HelloWorld.txt</code> and add that file in that local repo.</p>
+<h3 id="heading-git-status"><strong>git status</strong></h3>
+<p>Once, the file is created and added in local repo(working tree) we can use git status command to check the status of our repo files.</p>
+<ul>
+<li>if we create new files and add it in working tree, then we can see the status of that files as a <code>untracked files</code> as shown in below image.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620712644195/jJkBnizbn.png" alt="c.PNG" /></p>
+<ul>
+<li>if we delete files from working tree, then we can see the status of that files as <code>deleted</code> as shown in below image.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620712786617/wyTnRES5V.png" alt="Capture.PNG" /></p>
+<ul>
+<li>if we added our new file in staging area, than we can see the status of that files as <code>new file</code> as shown in below image.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620712934497/9MfV94BCJ.png" alt="Capture.PNG" /></p>
+<ul>
+<li>if we modify our file which is already added in staging area, then we can see the status of that files as <code>modified</code> as shown in below image.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620713165880/xjeDr31VX.png" alt="Capture.PNG" /></p>
+<p>Also we can use <code>git status</code> command as a <code>git status -s</code>. which shows us the result in short form.</p>
+<h3 id="heading-git-add"><strong>git add</strong></h3>
+<p>This command is used to add files and folders in staging area from working tree. We can use this command as <code>git add &lt;folder/file name&gt;</code> or <code>git add .</code>. </p>
+<p><strong>git add folder/file_name</strong> : this is useful when we want to add particular file/folder in staging area. we can use this command as shown in below image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620713456552/LjSBd9nFf.png" alt="Capture.PNG" /></p>
+<p><strong>git add .</strong> : this is useful when we want to add all the files/folders in staging area. we can use this command as shown in below image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620713587812/tvNpqzizw.png" alt="Capture.PNG" /></p>
+<p>Files and folders which are added in staging area/index is going to be add in our next commit.</p>
+<h3 id="heading-git-commit"><strong>git commit</strong></h3>
+<p>We can use this command to add all the files/folders from staging area to local repo as a commit.</p>
+<p>This command is used as <code>git commit -m "COMMIT MESSAGE"</code></p>
+<p>here, <code>-m</code> flag is used to add commit massage. If we don't use this flag then default IDE will open and we need to add commit message over there. </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620714357923/rpJZWxuuR.png" alt="Capture.PNG" /></p>
+<p>As shown in above image, we can commit our <code>HelloWorld.txt</code> file to local repo and commit message for this commit is <code>HelloWorld File added</code>.</p>
+<h3 id="heading-git-push"><strong>git push</strong></h3>
+<p>We can use this command to commits from local repository to remote repository.</p>
+<p>This command is used as <code>git push &lt;repo&gt; &lt;branch name&gt;</code> as shown in below image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620715322850/V86gsS5IW.png" alt="Capture.PNG" /></p>
+<p>here, origin is used to store remote repo URL and branch name can be anything that we have created or by default branch name (master/main).</p>
+<h3 id="heading-git-remote"><strong>git remote</strong></h3>
+<p>We can use this command to get information of remote repo.</p>
+<p>This command is used as <code>git remote</code> or <code>git remote -v</code>.</p>
+<p><strong>git remote</strong> : with the help of this command, we can see the shorthand name for the remote repository that a project was originally cloned from.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620716033130/chtLGYHU_.png" alt="Capture.PNG" /></p>
+<p><strong>git remote -v</strong> : with the help of this command, we can see the shorthand name for the remote repository with original remote repo clone URL.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620716277234/8UD1vwej_.png" alt="Capture.PNG" /></p>
+<h3 id="heading-git-pull"><strong>git pull</strong></h3>
+<p>We can use this command to pull all remote repo content into local repo.</p>
+<p>Whenever multiple contributors pushing content on remote repo then we need to pull all that content in local repo. So our local repo and remote repo is work in synchronized manner.</p>
+<ul>
+<li>if there is no new commit in remote repo and our local repo is synchronized with remote repo then we can see the output as shown in below image.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620716704525/D3e0ZRqZh.png" alt="Capture.PNG" /></p>
+<ul>
+<li>if there is some new commit in remote repo and our local repo is not synchronized with remote repo then we can see the output as shown in below image.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620716901577/nKIGB5W7i.png" alt="Capture.PNG" /></p>
+<h3 id="heading-git-branch"><strong>git branch</strong></h3>
+<p>We can use this command to view all branch which is available in our repo. Also currently active branch noted with <code>*</code> sign.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620720012530/wsDAv24Uj.png" alt="Capture.PNG" /></p>
+<p>Right now, there is only one branch(master) available in this repo.</p>
+<p>We can use this command as <code>git branch &lt;BRANCH NAME&gt;</code>.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620720247553/o7wM8th1i.png" alt="Capture.PNG" /></p>
+<p>As mentioned in above image, we have created new branch called <code>development</code>. We can check that by displaying all branches in repo.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620720370562/JXJrlSniQ.png" alt="Capture.PNG" /></p>
+<p>Now, in above image you can see there is two branch available <code>master</code> and <code>development</code>. Also you can see that master branch is noted with <code>*</code>, because master branch is active branch.</p>
+<h3 id="heading-git-checkout"><strong>git checkout </strong></h3>
+<p>We can use this command to change our active branch. Once we will change our active branch, according to that branch our working tree content is also updated.</p>
+<p>Remember, we have created <code>development</code> branch, let's make that branch as our active branch.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620720753485/C7R_9eSsQ.png" alt="Capture.PNG" /></p>
+<p>Now, If we use <code>git branch</code> then we can see that our active branch is <code>development</code> and <code>*</code> is moved to development branch. you can see this in below mention image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620721063606/x5tfFXxQ9.png" alt="Capture.PNG" /></p>
+<p>We can also use this command as <code>git checkout -b &lt;BRANCH NAME&gt;</code>, you can see this in below mention image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620721201263/aQaTClJWI.png" alt="Capture.PNG" /></p>
+<p>here, <code>-b</code> flag is used to create new branch and because of this using only this one command <code>git checkout -b &lt;BRANCH NAME&gt;</code> we can create new branch and immediately make it as a active branch. Using this we have <code>created testing branch and make it as active branch</code>. </p>
+<h3 id="heading-git-log"><strong>git log</strong></h3>
+<p>We can use this command to see commit log history.</p>
+<p>We can use this command as <code>git log</code>, <code>git log --oneline</code>, <code>git log -n</code> and <code>git log --oneline -n</code>.</p>
+<ul>
+<li>If we use as <code>git log</code> then, as shown in below image we can see all commit logs with all details.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620738292735/y7C19CybH.png" alt="Capture.PNG" /></p>
+<ul>
+<li>If we use as <code>git log --oneline</code> then, as shown in below image we can see all commit logs as just oneline value.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620738432457/6PzKDsWht.png" alt="Capture.PNG" /></p>
+<ul>
+<li>If we use as <code>git log -n</code> then, as shown in below image we can see commit logs with details, but for last n commits only.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620738564257/akF5TV7LD.png" alt="Capture.PNG" /></p>
+<ul>
+<li>If we use as <code>git log --oneline -n</code> then, as shown in below image we can see commit logs as just oneline value, but for just last n commits only.</li>
+</ul>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1620738738064/7AK1b_0Kc.png" alt="Capture.PNG" /></p>
+<p><strong>Note that</strong>, I have used simple one or two files to show all the examples with git commands, but we can also use this for as many files and folders we want to use.</p>
+<p>Also,  If you create new repo in GitHub then <code>branch name is main</code> not master.</p>
+<p><br /></p>
+<p>Thank you for reading, You can connect me on  <a target="_blank" href="https://twitter.com/Its_SR__">Twitter </a> /  <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn </a> /  <a target="_blank" href="https://github.com/sahilrajput2223">Github </a> .</p>
+]]></content:encoded></item><item><title><![CDATA[Python Django :: Let's Do It]]></title><description><![CDATA[Learn to develop a Contact Directory web-app using Python Django. Set up virtual environment, install Django, create models, views, and forms]]></description><link>https://sahilrajput.hashnode.dev/python-django-lets-do-it</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/python-django-lets-do-it</guid><category><![CDATA[Python]]></category><category><![CDATA[Django]]></category><category><![CDATA[coding]]></category><category><![CDATA[python beginner]]></category><category><![CDATA[python projects]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Fri, 19 Mar 2021 09:11:44 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1616144895287/0kYgvims0.jpeg" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !</p>
+<p>During this time, everyone wants to learn about python programming language, because python can be used in many section like web-development, Internet of things, networking, data science, machine learning, deep learning and AI.</p>
+<p>In this blog, we will see how to develop basic Contact Directory web-app using Python-Django. </p>
+<p>Before that, make sure you have installed python in your system. to download and install python in your system you can follow this  <a target="_blank" href="https://www.python.org/">link</a> .</p>
+<p>Once you have python installed in your system you can follow along with this blog to develop Contact Directory web-app.</p>
+<p>We are going to use Virtual Environment concept here, so for that we need to install python virtual environment first.</p>
+<p>To install python virtual environment, we need to enter <code>pip install virtualenv</code> this command in cmd.</p>
+<p>After that we can create virtual environment for particular projects. for that we are going to use <code>virtualenv ContactDirectoryEnv</code> command. it will create ContactDirectoryEnv named virtual environment.</p>
+<p>Now, to activate that virtual environment we need to run activate.bat file which is located on <code>/ContactDirectoryEnv/Scripts/activate</code> path. After that virtual environment is activated and we are good to go to install django in virtual environment.</p>
+<p>To install latest version of Django, we need to run <code>python install django</code> command. it will  collect related packages and install django in virtual environment.</p>
+<p>To verify it's installed or not, we can use <code>pip list</code> command. we can see the version and packages details as displayed in below mention image.
+<img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616131138929/k9_AVjUON.png" alt="Capture.PNG" /></p>
+<p>Now, we need to create Python-Django project. For that we have to use <code>django-admin startproject ContactDirectory</code> command. here, <code>ContactDirectory</code> is project name.</p>
+<p>Till here, our basic project structure is created. Now we need to open this folder(project structure) in any IDE you like(I'm using PyCharm). In that IDE, you have to set project specific python interpreter as <code>/ContactDirectoryEnv/Scripts/python.exe</code>.</p>
+<p>Now, we need to make this changes to database also. We are using sqlite3 database here.
+For that we need to use <code>python manage.py makemigrations</code> and <code>python manage.py migrate</code> command.</p>
+<p>With the help of <code>python manage.py makemigrations</code> command we will generate migrations which we need to apply on database and with the help of <code>python manage.py migrate</code> we will apply that migrations on database.  </p>
+<p>Once, all migrations applied successfully on database, we can see the following screen. </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616132543638/iE06tTBMX.png" alt="Capture.PNG" /></p>
+<p>Now, to run this python-django app we need to use <code>python manage.py runserver</code> command.
+And, if everything goes right and app is started, then we can see below mention messages in cmd.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616132715633/3ct__hOnG.png" alt="Capture.PNG" /></p>
+<p>Now, in cmd we can see one link like (http://127.0.0.1:8000). using this link we can open our app in browser also. Once we hit that link, we can see below mention screen as result.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616132895493/noCsAnpix.png" alt="Capture.PNG" /></p>
+<p>Great, till now you have successfully started your python-django app. now further we are going to make changes in this app according to our Contact Directory web-app. </p>
+<p><strong>Take a little break and give yourself a cheer.</strong></p>
+<p>Once you open that project in any IDE, you can see there is some files like, settings, manage, urls and so on.</p>
+<p>First of all, we will start editing settings file.</p>
+<p>In settings file, there is one key named <code>TIME_ZONE</code>. we need to set that value as <code>TIME_ZONE ='Asia/kolkata'</code>. So, our app will use our timezone.</p>
+<p>Now, we need to create one app in which we are going to add our database, front-end, views and other urls related logic. for that we need to use <code>python manage.py startapp Home</code>. Here, <code>Home</code> is our app-name. </p>
+<p>After this, app named <code>Home</code> is created in that project structure. But we need to mention this newly created app in <code>INSTALLED_APPS</code> key in settings file so that our web-app knows that there is one app called <code>Home</code> created in this project. It will looks like below mention image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616134282727/G9CLsA4M2.png" alt="Capture.PNG" /></p>
+<p>Now, we need to create one <code>Templates</code> folder in which we are going to add our html related codes. Also we need to mention this folder in settings file also (as displayed in below mention image).</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616134796380/oYhFt1_02.png" alt="Capture.PNG" /></p>
+<p>Now, we are going to do some changes in models file, which is located in Home app.</p>
+<p>In this file, we are going to add our database related logics like how we want to create out database tables and which types of column we are going to use. Add code in models file as displayed in below image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616136027450/aHVMdkg5l.png" alt="Capture.PNG" /></p>
+<p>Here, we are using five columns in database table to save contact details.</p>
+<ul>
+<li>Name: name column is used to add contact person name (having max value length 50 and unique value)</li>
+<li>Email: email column is used to add contact person email (having unique value)</li>
+<li>Contact Number: contactNumber is used to add contact number of person (having max value length 10 and unique value) </li>
+<li>Created At: used to store information as on which date data is created.</li>
+<li>Updated At: used to store information as on which date data is last modified.</li>
+</ul>
+<p>Now, we need to create new forms file in Home app, as we are going to use forms file with views, and urls file to generate out html page.</p>
+<p>To generate html from models file, we are going to use <code>django-crispy-forms</code>. We need to run <code>pip install django-crispy-forms</code> to install crispy forms in our python-django project.Also we have to mention <code>crispy_forms</code> tag in <code>INSTALLED_APPS</code> section of settings file. </p>
+<p>Now, in forms file we need to add below mention code to generate forms form our database model.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616139638841/5e2GU7J0Y.png" alt="forms.PNG" /></p>
+<ul>
+<li>In forms file, we are mentioning our model using <code>model = 'model_name'</code> for which we want to create form.</li>
+<li>Also, we are adding that we want to use all fields from that model using <code>fields='__all__'</code> logic.</li>
+</ul>
+<p>Now, we need to add below mention logic in views file for our forms so that we can link our html page with database(models and forms) file logic.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616139763499/w5Cna17rg.png" alt="views.PNG" /></p>
+<ul>
+<li>In views file, we will check if the request is <code>POST</code> then we will validate that data and add that data in database.</li>
+<li>Also, if the request is not <code>POST</code> then empty form will generated and passed to addDetails(html page) page using <code>crispy forms</code> runtime render logic.</li>
+</ul>
+<p>Now, we have to create urls related file (named: urls_home) in Home app. This file is used to create url redirection logic in Home app.</p>
+<p>In urls_home, we need to mention below mention logic to make url redirection logic.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616141620354/dbd2NMnA7.png" alt="urls.PNG" /></p>
+<p>Now, we need to mention this urls_home file from Home app in main urls file which is available in main structure (ContactDirectory/urls) as displayed in below mention image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616141886095/_UQ5_OU_U.png" alt="urls.PNG" /></p>
+<p>Now, we need to make migrations and apply that migrations to database so that created model in models file is created in database.</p>
+<p>So, let's apply <code>python manage.py makemigrations</code> and then <code>python manage.py migrate</code> command.</p>
+<p>Once, all migrations applied successfully on database will see messages as mention in below image. </p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616142067421/XepgQVWvd.png" alt="model.PNG" /></p>
+<p>Now, let's run this using <code>python manage.py runserver</code> command.</p>
+<p>Once web-app is started, we have to open <code>http://127.0.0.1:8000/Home/AddDetails</code> url so that we can see add details related page(as displayed in image)</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616142298871/d3Wbn3Wvi.png" alt="Capture.PNG" /></p>
+<ul>
+<li>here, <code>http://127.0.0.1:8000</code> is our base-path, then <code>Home</code> is our app related path and at last <code>AddDetails</code> is our html related path.</li>
+</ul>
+<ul>
+<li>and, if we add details here and click on <code>Add</code> button then it will add that data in database.</li>
+</ul>
+<p>At database side, data is added like displayed in below mention image.</p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1616142742928/a9dcd7Quy.png" alt="db.PNG" /></p>
+<p>Here, to open database file we need to use some database tool (I'm using  <a target="_blank" href="https://sqlitebrowser.org/">sqlitebrowser</a>).</p>
+<p>Django Official Documentation  <a target="_blank" href="https://docs.djangoproject.com/en/3.1/">link</a> . </p>
+<p>we have seen,</p>
+<ul>
+<li>How to install and add Virtual Environment in system.</li>
+<li>How to activate Virtual Environment.</li>
+<li>How to install Django and crispy_forms in Virtual Environment.</li>
+<li>How to create basic app and run it, after applying all the migrations.</li>
+<li>How to create internal app and create models, views, forms and html related files.</li>
+<li>Also, how to add data in database using crispy forms logic.</li>
+</ul>
+<p>Thank you for reading, You can connect me on  <a target="_blank" href="https://twitter.com/Its_SR__">Twitter</a>   /  <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn </a> /  <a target="_blank" href="https://github.com/sahilrajput2223">Github </a> .</p>
+]]></content:encoded></item><item><title><![CDATA[APIs & Different types of HTTP Status Codes]]></title><description><![CDATA[Learn about APIs and various HTTP status codes including 1xx, 2xx, 3xx, 4xx, and 5xx. Understand their meanings and usage]]></description><link>https://sahilrajput.hashnode.dev/apis-and-different-types-of-http-status-codes</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/apis-and-different-types-of-http-status-codes</guid><category><![CDATA[APIs]]></category><category><![CDATA[REST API]]></category><category><![CDATA[API basics ]]></category><category><![CDATA[api]]></category><category><![CDATA[Christmas Hackathon]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Sun, 27 Dec 2020 09:28:19 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1609061061994/wnK0PaKey.jpeg" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello world !</p>
+<p>During this time almost everyone is connected using APIs. Some of them are developing it, some consuming it in any way and some are developing and consuming both.</p>
+<p>APIs give response using HTTP status codes and response body. With the help of this status codes we can understand status of API output and get information about it.</p>
+<p>In this Blog, What is <strong>APIs and Different types of HTTP Status Codes</strong>.</p>
+<p><strong>Things covered in this blog,</strong></p>
+<pre><code class="lang-plaintext">1. Whats is APIs?
+2. Different types of HTTP Status Codes.
+</code></pre>
+<p><strong>Let's get started with details,</strong></p>
+<p>What is APIs ?</p>
+<p>As per Definition,</p>
+<blockquote>
+<p>API is the acronym for Application Programming Interface, which is a software intermediary that allows two applications to talk to each other.</p>
+</blockquote>
+<p>There are two types of APIs.</p>
+<ol>
+<li><p>REST APIs</p>
+</li>
+<li><p>SOAP APIs</p>
+</li>
+</ol>
+<p><a target="_blank" href="https://en.wikipedia.org/wiki/Representational_state_transfer">REST API</a> (also known as RESTful API) is an application programming interface (API or web API) that conforms to the constraints of REST architectural style and allows for interaction with RESTful web services. REST stands for <code>representational state transfer</code>. It returns data to receiver in <code>json format</code>.</p>
+<p><a target="_blank" href="https://en.wikipedia.org/wiki/SOAP">SOAP</a> stands for <code>Simple Object Access Protocol</code>. It's a messaging protocol for interchanging data in a decentralized and distributed environment. SOAP can work with any application layer protocol, such as HTTP, SMTP, TCP, or UDP. It returns data to the receiver in <code>XML format</code>.</p>
+<h3 id="heading-different-types-of-http-status-codes">Different types of HTTP Status Codes</h3>
+<p>Status codes are issued by a server in response to a client's request made to the server. It includes codes from <a target="_blank" href="https://www.ietf.org/">IETF</a> <a target="_blank" href="https://en.wikipedia.org/wiki/Request_for_Comments">Request for Comments</a> (RFCs), other specifications, and some additional codes used in some common applications of the HTTP.</p>
+<p>All HTTP response status codes are separated into five classes or categories. The first digit of the status code defines the class of response, while the last two digits do not have any classifying or categorization role.</p>
+<ul>
+<li><p><a target="_blank" href="https://en.wikipedia.org/wiki/List_of_HTTP_status_codes#1xx_informational_response">1xx - Informational response</a></p>
+</li>
+<li><p><a target="_blank" href="https://en.wikipedia.org/wiki/List_of_HTTP_status_codes#2xx_success">2xx - Successful</a></p>
+</li>
+<li><p><a target="_blank" href="https://en.wikipedia.org/wiki/List_of_HTTP_status_codes#3xx_redirection">3xx - Redirection</a></p>
+</li>
+<li><p><a target="_blank" href="https://en.wikipedia.org/wiki/List_of_HTTP_status_codes#4xx_client_errors">4xx - Client error</a></p>
+</li>
+<li><p><a target="_blank" href="https://en.wikipedia.org/wiki/List_of_HTTP_status_codes#5xx_server_errors">5xx - Server error</a></p>
+</li>
+</ul>
+<h3 id="heading-in-detail-for-1xx-information-response">In detail for 1xx (Information response),</h3>
+<p>1xx means request received and continuing process.</p>
+<ul>
+<li><p><strong>100 (continue)</strong> - This response means everything is OK so far and client should continue the request, or ignore if the request already made.</p>
+</li>
+<li><p>** 101 (Switching Protocol)** - This code is sent in response to an Upgrade request header from the client, and indicates the protocol the server is switching to.</p>
+</li>
+<li><p><strong>102 (Processing)</strong> - This response indicates that server received request and processing this request, but no response is made to client or sender.</p>
+</li>
+<li><p><strong>103 (Early Hints)</strong> - This status code mostly used with link headers, which can capable to let user preload resource while the server preparing the response.</p>
+</li>
+</ul>
+<h3 id="heading-in-detail-for-2xx-successful">In detail for 2xx (Successful),</h3>
+<p>2xx means request was received by server, understood, and accepted.</p>
+<ul>
+<li><strong>200 (OK)</strong> - The request has succeeded. The meaning of the success depends on the HTTP method.</li>
+</ul>
+<ol>
+<li><p><code>GET</code> - The requested resource fetched successfully and transmitted in response body.</p>
+</li>
+<li><p><code>POST</code> or <code>PUT</code> - The given resource in request is modified or added at server side.</p>
+</li>
+<li><p><code>HEAD</code> - The header resource fetched successfully and transmitted to client or receiver.</p>
+</li>
+<li><p><code>TRACE</code> - The message body contains the request message as received by the server.</p>
+</li>
+</ol>
+<ul>
+<li><p><strong>201 (Created)</strong> - The request has succeeded and new resource is created according to request. This response is sent to client after POST request, or sometime in PUT request.</p>
+</li>
+<li><p><strong>202 (Accepted)</strong> - The request is received but not yet acted upon. It is intended for cases where another process or server handling the request, or in case of batch processing.</p>
+</li>
+<li><p><strong>203 (Non-Authoritative Information)</strong> - This response code means the returned meta-information is not exactly same as available on origin server, but it's collected from a local or a third-party copy. Mostly used in mirrors and backup resources.</p>
+</li>
+<li><p><strong>204 (No Content)</strong> - This response code means, there is no content to send for any particular request, but header can be useful.</p>
+</li>
+<li><p><strong>205 (Reset Content)</strong> - This response code, tells the user-agent(client) to reset the document which sent this request.</p>
+</li>
+<li><p><strong>206 (Partial Content)</strong> - This response code is used when the <code>Range</code> header is sent from user-agent to request only some part of a particular resource.</p>
+</li>
+<li><p><strong>207 (Multi-Status)</strong> - This response code used when we need to convey information about multiple resources, where multiple status codes can be appropriate to use.</p>
+</li>
+<li><p><strong>208 (Already Reported)</strong> - Used inside a <code>&lt;dav:propstat&gt;</code> response element to avoid repeatedly enumerating the internal members of multiple bindings to the same collection</p>
+</li>
+<li><p><strong>226 (IM Used)</strong> - This response code means, the server has fulfilled a <code>GET</code> request for resource and the response is a collection or combination of the result of one or more instatus/manipulations applied to the current instance.</p>
+</li>
+</ul>
+<h3 id="heading-in-detail-for-3xx-redirection">In detail for 3xx (Redirection),</h3>
+<p>3xx means further action needs to be taken in order to complete the request.</p>
+<ul>
+<li><p><strong>300 (Multiple Choice)</strong> - This response code means, the request has more than one possible response and user-agent (client) needs to choose any one of them.</p>
+</li>
+<li><p><strong>301 (Moved Permanently)</strong> - This response code means, requested URL or resource is moved permanently on new location and new URL or resource location is given in response.</p>
+</li>
+<li><p><strong>302 (Found)</strong> - This response code means, the requested URL of resource has been moved temporarily.</p>
+</li>
+<li><p><strong>303 (See Other)</strong> - This response code means, the server direct the client to get requested resource at another URI with GET request.</p>
+</li>
+<li><p><strong>304 (Not Modified)</strong> - This is used for catching purpose. This tells the client that response has not been modified, so the client can continues to use same cached version of response.</p>
+</li>
+<li><p><strong>307 (Temporary Redirect)</strong> - The server sends this response to direct the user-agent to get the requested resource from some other URL without changing it's method.</p>
+</li>
+<li><p><strong>308 (Permanent Redirect)</strong> - This response code means, resource permanently located at new URL, which specified by <code>Location:</code> HTTP response header and same method used as used in previous request.</p>
+</li>
+</ul>
+<h3 id="heading-in-detail-for-4xx-client-error">In detail for 4xx (Client error),</h3>
+<p>4xx means the request contains bad syntax or cannot be fulfilled.</p>
+<ul>
+<li><p><strong>400 (Bad Request)</strong> - The server could not understand the request due to invalid syntax.</p>
+</li>
+<li><p><strong>401 (Unauthorized)</strong> - This response code means, user needs to authenticate itself to get/access requested information or response.</p>
+</li>
+<li><p><strong>402 (Payment Required)</strong> - This response code is reserved for future use. Initial aim for creating this code was using it in digital payment system, but this status code is used very rarely and have no standard conventions exists.</p>
+</li>
+<li><p><strong>403 (Forbidden)</strong> - When client does not have rights to access to particular response or content, then server gives 403 status code as response. Unlike 401, the client's identity is known to server.</p>
+</li>
+<li><p><strong>404 (Not Found)</strong> - This response code means, server unable to find requested resource. Or in case of browser, this means the URL is not recognized or not correct.</p>
+</li>
+<li><p><strong>405 (Method Not Allowed)</strong> - The request method is known by server but it has been disabled for that endpoint/API and cannot be used. We can only use specified methods for particular endpoint/API.</p>
+</li>
+<li><p><strong>406 (Not Acceptable)</strong> - This response code means, web server unable to find any content that conforms to the criteria given by the user agent, after performing <a target="_blank" href="https://en.wikipedia.org/wiki/Content_negotiation#Server-driven">server-driven content negotiation</a> .</p>
+</li>
+<li><p><strong>407 (Proxy Authentication Required)</strong> - This response code is similar to 401, but authentication is needed to be done by a PROXY.</p>
+</li>
+<li><p><strong>408 (Request Timeout)</strong> - This response code is sent on idle connection by some servers, even without any previous request by client. It means that server would like to shut down this unused connection. Also note that some servers shut down the connection without sending this message.</p>
+</li>
+<li><p><strong>409 (Conflict)</strong> - This response is sent to client when request conflicts with the current stats of the server.</p>
+</li>
+<li><p><strong>410 (Gone)</strong> - This response code means, requested resource is permanently deleted from server.</p>
+</li>
+<li><p><strong>411 (Length Required)</strong> - This response code means, server required <code>Content-Length</code> header and it's not present is client request.</p>
+</li>
+<li><p><strong>412 (Precondition Failed)</strong> - This response code means, client has indicated some preconditions in its headers which the server does not meet.</p>
+</li>
+<li><p><strong>413 (Payload Too Large)</strong> - This response code means, request entity is larger than limits defined by server. The server might close the connection or return an <code>Retry-After</code> header field.</p>
+</li>
+<li><p><strong>414 (URI Too Long)</strong> - This response code means, the URI requested by client is longer then server willing to interpret.</p>
+</li>
+<li><p><strong>415 (Unsupported Media Type)</strong> - The media format of the requested data is not supported by server, so the server rejected the request and give 415 response code.</p>
+</li>
+<li><p><strong>416 (Range Not Satisfiable)</strong> - When the range specified by the <code>Range</code> header field in the request can't be fulfilled.</p>
+</li>
+<li><p><strong>417 (Expectation Failed)</strong> - This response code means, the expectation made by the <code>Expect</code> request header field can't meet by the server.</p>
+</li>
+<li><p><strong>418 (I'm a teapot)</strong> - The server refuses the attempt to brew coffee with a teapot.</p>
+</li>
+<li><p><strong>421 (Misdirected Request)</strong> - This response code means, request was directed at a server but the server is not able to produce a response because the server is not configured to produces response for that particular combination specified in requested URI.</p>
+</li>
+<li><p><strong>422 (Unprocessable Entity)</strong> - This response code means, the request was well-formed but it was unable to be followed due to semantic errors.</p>
+</li>
+<li><p><strong>423 (Locked)</strong> - This response code means, the requested resource is being being accessed is locked.</p>
+</li>
+<li><p><strong>424 (Failed Dependency)</strong> - This response code means, the request failed due to failure of a previous request.</p>
+</li>
+<li><p><strong>425 (Too Early)</strong> - This response code means, the server is unwilling to risk processing a request that might be replayed.</p>
+</li>
+<li><p><strong>426 (Upgrade Required)</strong> - When the server refuses the request with the current given protocol, but might willing to do so after the user-agent upgrades to different protocol. In this case server sends an <code>Upgrade</code> header in a 426 response to indicate required protocols.</p>
+</li>
+<li><p><strong>428 (Precondition Required)</strong> - When the origin server requires the request to be conditional.</p>
+</li>
+<li><p><strong>429 (Too Many Request)</strong> - When the user has sent too many requests in a given amount of time ( <a target="_blank" href="https://en.wikipedia.org/wiki/Rate_limiting"><code>rate limiting</code></a>), then server sends 429 response code.</p>
+</li>
+<li><p><strong>431 (Request Header Fields Too Large)</strong> - When the server is unwilling to process the request because its header fields are too large for server. That time server send 431 response status code.</p>
+</li>
+<li><p><strong>451 (Unavailable For Legal Reasons)</strong> - This response code means, the requested resource cannot legally be provided, such as a web page censored by a government.</p>
+</li>
+</ul>
+<h3 id="heading-in-detail-for-5xx-server-error">In detail for 5xx (Server error),</h3>
+<p>5xx means the server failed to fulfil an apparently valid request.</p>
+<ul>
+<li><p><strong>500 (Internal Server Error)</strong> - This response code means, server has encountered a situation it doesn't know how to handle.</p>
+</li>
+<li><p><strong>501 (Not Implemented)</strong> - This response code means, the request method is not supported by the server and cannot be handled.</p>
+</li>
+<li><p><strong>502 (Bad Gateway)</strong> - This error response means, server while working as gateway to get a response needed to handle the request, got an invalid response.</p>
+</li>
+<li><p><strong>503 (Service Unavailable)</strong> - This response means, server is not ready to handle the request. Common cause are a server that is down for maintenance or server is overloaded.</p>
+</li>
+<li><p><strong>504 (Gateway Timeout)</strong> - This error response is given when the server is acting as a gateway and cannot get a response in time.</p>
+</li>
+<li><p><strong>505 (HTTP Version Not Supported)</strong> - This response code means, HTTP version defined in request is not supported by the server.</p>
+</li>
+<li><p><strong>506 (Variant Also Negotiates)</strong> - This response code indicates an internal server configuration error in which the chosen variant is itself configured to engage in content negotiation, so is not a proper negotiation endpoint.</p>
+</li>
+<li><p><strong>507 (Insufficient Storages)</strong> - This response code means, the server unable to perform specified method on resource because server is unable to store the needed details to successfully complete the request.</p>
+</li>
+<li><p><strong>508 (Loop Detected)</strong> - When the server detected an infinite loop while processing the request, then server sends 508 response code to client.</p>
+</li>
+<li><p><strong>510 (Not Extended)</strong> - Further extensions to the request are required for the server to fulfil it.</p>
+</li>
+<li><p><strong>511 (Network Authentication Required)</strong> - This response code means, user-agent (client) needs to authenticate to gain network access.</p>
+</li>
+</ul>
+<p>Thank you for reading, You can connect me on <a target="_blank" href="https://twitter.com/sahil__2223">Twitter</a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a> / <a target="_blank" href="https://github.com/sahilrajput2223">Github</a> .</p>
+]]></content:encoded></item><item><title><![CDATA[Find IP Address of any URL using Java]]></title><description><![CDATA[Learn how to find IP address of any URL using Java, understanding IPV4 and IPV6 protocols. Master networking basics efficiently]]></description><link>https://sahilrajput.hashnode.dev/find-ip-address-of-any-url-using-java</link><guid isPermaLink="true">https://sahilrajput.hashnode.dev/find-ip-address-of-any-url-using-java</guid><category><![CDATA[Java]]></category><category><![CDATA[networking]]></category><category><![CDATA[Programming Blogs]]></category><category><![CDATA[programing]]></category><category><![CDATA[first post]]></category><dc:creator><![CDATA[Sahil Rajput]]></dc:creator><pubDate>Sat, 19 Dec 2020 12:26:45 GMT</pubDate><enclosure url="https://cdn.hashnode.com/res/hashnode/image/upload/v1608382025458/-9ulu-awo.jpeg" length="0" type="image/jpeg"/><content:encoded><![CDATA[<p>Hello World !</p>
+<p>In this virtual world, <a target="_blank" href="https://en.wikipedia.org/wiki/IP_address">IP address</a> helps in connecting our computer to other devices on our network in whole world and even in outer space.</p>
+<p>In this blog article, we will learn about what is ip address and how to <strong>Find IP Address of any URL using Java</strong>.</p>
+<p><strong>Things covered in this Blog</strong></p>
+<pre><code class="lang-plaintext">1. What is IP Address ?
+2. How to find IP Address of any URL using Java ?
+</code></pre>
+<p>Let' get started with details,</p>
+<p><strong>What Is IP Address ?</strong></p>
+<p>As per definition,</p>
+<blockquote>
+<p>An Internet Protocol address (IP address) is a numerical label assigned to each device connected to a <a target="_blank" href="https://en.wikipedia.org/wiki/Computer_network">computer network</a> that uses the <a target="_blank" href="https://en.wikipedia.org/wiki/Internet_Protocol">Internet Protocol</a> for communication.</p>
+</blockquote>
+<p><strong>There is two type of IP Address,</strong></p>
+<ol>
+<li><p>IPV4</p>
+</li>
+<li><p>IPV6</p>
+</li>
+</ol>
+<p>In Internet Protocol version 4( <a target="_blank" href="https://en.wikipedia.org/wiki/IPv4">IPV4</a> ) protocol IP address define as a 32-bit number. But in case of IPV4 there is constrain on available IP addresses. So, new version of IP( <a target="_blank" href="https://en.wikipedia.org/wiki/IPv6">IPV6</a> ) was standardized in 1998. In case of IPV6 protocol IP address define as a 128-bit number.</p>
+<p>Example of IPV4 IP: <code>192.168.43.31</code></p>
+<p>Example of IPV6 IP: <code>2402:8100:39ae:5352:acba:7dba:6e8b:4d43</code></p>
+<p><strong>Time to do some Coding !</strong></p>
+<p><img src="https://cdn.hashnode.com/res/hashnode/image/upload/v1608378237974/Rz2MGmame.png" alt="image.png" /></p>
+<p>To fetch Hostname and IP address of URl we need to use two Java classes.</p>
+<pre><code class="lang-plaintext">import java.net.InetAddress;
+</code></pre>
+<p>The InetAddress class represents an IP address, both IPv4 and IPv6. This class doesn’t have public constructors, so you create a new instance by using one of its factory methods and get your things done.</p>
+<pre><code class="lang-plaintext">import java.net.URL;
+</code></pre>
+<p>The URL class is works as a gateway to any of the resource available on the internet. A Class URL represents a Uniform Resource Locator, which is a pointer to a <code>resource</code> in this virtual world.</p>
+<p>we can import both this class using java <code>import</code> keyword.</p>
+<p>after that, in line 9</p>
+<pre><code class="lang-plaintext">String url = "https://sahilrajput.hashnode.dev/";
+</code></pre>
+<p>we have to mention for which URL we want to find Hostname and IP address.</p>
+<p>then, in line 13</p>
+<pre><code class="lang-plaintext">InetAddress ip = InetAddress.getByName(new URL(url).getHost());
+</code></pre>
+<p>using URL class, url instance from the String representation generated and with the help of factory method of InetAddress we can find hostname and ip of that url.</p>
+<p>for that we need to use <code>InetAddress.getByName()</code> factory method.</p>
+<p>then, in line 15</p>
+<pre><code class="lang-plaintext"> System.out.println("Hostname/IP address : " + ip);
+</code></pre>
+<p>Hostname and IP address is displayed on screen.</p>
+<p><strong>output is,</strong></p>
+<pre><code class="lang-plaintext">Hostname/IP address : sahilrajput.hashnode.dev/139.59.77.163
+</code></pre>
+<p>using this steps you can find hostname and IP address of any url using Java.</p>
+<p>Thank you for reading, You can connect me on <a target="_blank" href="https://twitter.com/sahil__2223">Twitter</a> / <a target="_blank" href="https://www.linkedin.com/in/rajputsahil/">LinkedIn</a> / <a target="_blank" href="https://github.com/sahilrajput2223">Github</a> .</p>
+]]></content:encoded></item></channel></rss>
